@@ -29,7 +29,8 @@ export function VaultForwardAPR({currentVault}: {currentVault: TYDaemonVault}): 
 
 	const hasZeroAPR = isZero(forwardAPR.netAPR) || Number(forwardAPR.netAPR.toFixed(2)) === 0;
 	if (currentVault.chainID === 1 && forwardAPR.composite?.boost > 0) {
-		const unBoostedAPR = forwardAPR.netAPR / forwardAPR.composite.boost;
+		// Kong's unboosted CRV APR. Dividing netAPR by the boost would also divide pool fees and other rewards.
+		const baseCrvAPR = forwardAPR.composite.baseAPR;
 		return (
 			<span className={'tooltip'}>
 				<div className={'flex flex-col text-right'}>
@@ -57,10 +58,10 @@ export function VaultForwardAPR({currentVault}: {currentVault: TYDaemonVault}): 
 									className={
 										'font-number flex w-full flex-row justify-between space-x-4 whitespace-nowrap text-neutral-400 md:text-xs'
 									}>
-									<p>{'• Base APR '}</p>
+									<p>{'• Base CRV APR '}</p>
 									<RenderAmount
 										shouldHideTooltip
-										value={unBoostedAPR}
+										value={baseCrvAPR}
 										symbol={'percent'}
 										decimals={6}
 									/>
