@@ -2,9 +2,34 @@ import {z} from 'zod';
 
 import {curveGaugeSchema} from './schema';
 
+import type {TDict} from '@builtbymom/web3/types';
 import type {TCurveGauge} from './schema';
 
+/* 🔵 - Yearn Finance ******************************************************
+ ** All APYs here are percentages, the unit Curve's API uses (1.5 = 1.5%).
+ **************************************************************************/
+export type TGaugeReward = {symbol: string; apy: number};
+export type TGaugeYield = {
+	baseAPY: number;
+	crvAPY: [number, number];
+	rewards: TGaugeReward[];
+	rewardsAPY: number;
+	totalAPY: [number, number];
+};
+export type TCurveGaugeWithYield = TCurveGauge & {yield: TGaugeYield};
+
 const allGaugesResponseSchema = z.object({data: z.record(z.string(), z.unknown())});
+const baseAPYsResponseSchema = z.object({data: z.object({baseApys: z.array(z.unknown())})});
+const poolsResponseSchema = z.object({data: z.object({poolData: z.array(z.unknown())})});
+const baseAPYSchema = z.object({
+	address: z.string(),
+	latestWeeklyApyPcent: z.number().nullish().catch(undefined)
+});
+const poolRewardsSchema = z.object({
+	gaugeAddress: z.string().nullish().catch(undefined),
+	gaugeRewards: z.array(z.unknown()).nullish().catch(undefined)
+});
+const gaugeRewardSchema = z.object({symbol: z.string(), apy: z.number()});
 
 /* 🔵 - Yearn Finance ******************************************************
  ** LlamaLend market gauges are not Curve pools, and the V2 factory should
@@ -37,4 +62,63 @@ export function toMainnetPoolGauges(response: unknown): TCurveGauge[] {
 		gauges.push({...gauge, name: gauge.name.replace(/\([^()]*\)/, '')});
 	}
 	return gauges;
+}
+
+/* 🔵 - Yearn Finance ******************************************************
+ ** Weekly trading-fee APY per pool, keyed by lowercase pool address.
+ **************************************************************************/
+export function toBaseAPYs(response: unknown): TDict<number> {
+	const parsedResponse = baseAPYsResponseSchema.safeParse(response);
+	const baseAPYs: TDict<number> = {};
+	for (const rawItem of parsedResponse.success ? parsedResponse.data.data.baseApys : []) {
+		const parsedItem = baseAPYSchema.safeParse(rawItem);
+		if (parsedItem.success && typeof parsedItem.data.latestWeeklyApyPcent === 'number') {
+			baseAPYs[parsedItem.data.address.toLowerCase()] = parsedItem.data.latestWeeklyApyPcent;
+		}
+	}
+	return baseAPYs;
+}
+
+/* 🔵 - Yearn Finance ******************************************************
+ ** Active on-chain gauge reward streams per gauge, keyed by lowercase gauge
+ ** address. Finished streams report an APY of 0 and are left out.
+ **************************************************************************/
+export function toGaugeRewards(response: unknown): TDict<TGaugeReward[]> {
+	const parsedResponse = poolsResponseSchema.safeParse(response);
+	const gaugeRewards: TDict<TGaugeReward[]> = {};
+	for (const rawPool of parsedResponse.success ? parsedResponse.data.data.poolData : []) {
+		const parsedPool = poolRewardsSchema.safeParse(rawPool);
+		if (!parsedPool.success || !parsedPool.data.gaugeAddress) {
+			continue;
+		}
+		const rewards: TGaugeReward[] = [];
+		for (const rawReward of parsedPool.data.gaugeRewards || []) {
+			const parsedReward = gaugeRewardSchema.safeParse(rawReward);
+			if (parsedReward.success && parsedReward.data.apy > 0) {
+				rewards.push({symbol: parsedReward.data.symbol, apy: parsedReward.data.apy});
+			}
+		}
+		if (rewards.length > 0) {
+			gaugeRewards[parsedPool.data.gaugeAddress.toLowerCase()] = rewards;
+		}
+	}
+	return gaugeRewards;
+}
+
+export function getGaugeYield(
+	gauge: TCurveGauge,
+	baseAPYs: TDict<number>,
+	gaugeRewards: TDict<TGaugeReward[]>
+): TGaugeYield {
+	const baseAPY = baseAPYs[gauge.swap.toLowerCase()] ?? 0;
+	const crvAPY: [number, number] = [gauge.gaugeCrvApy?.[0] ?? 0, gauge.gaugeCrvApy?.[1] ?? 0];
+	const rewards = gaugeRewards[gauge.gauge.toLowerCase()] || [];
+	const rewardsAPY = rewards.reduce((total, reward): number => total + reward.apy, 0);
+	return {
+		baseAPY,
+		crvAPY,
+		rewards,
+		rewardsAPY,
+		totalAPY: [baseAPY + rewardsAPY + crvAPY[0], baseAPY + rewardsAPY + crvAPY[1]]
+	};
 }

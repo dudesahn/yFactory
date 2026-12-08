@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {toMainnetPoolGauges} from './curveGauges';
+import {getGaugeYield, toBaseAPYs, toGaugeRewards, toMainnetPoolGauges} from './curveGauges';
 
 const PYUSD_POOL = '0x625e92624bc2d88619accc1788365a69767f6200';
 const PYUSD_GAUGE = '0xf69fb60b79e463384b40dbfdfb633ab5a863c9a2';
@@ -61,5 +61,55 @@ describe('toMainnetPoolGauges', (): void => {
 
 	it('returns nothing for an unexpected response', (): void => {
 		expect(toMainnetPoolGauges(null)).toEqual([]);
+	});
+});
+
+describe('gauge yield', (): void => {
+	const baseAPYs = toBaseAPYs({
+		data: {
+			baseApys: [
+				{address: '0x625E92624Bc2D88619ACCc1788365A69767f6200', latestWeeklyApyPcent: 0.92},
+				{address: '0x0000000000000000000000000000000000000003', latestWeeklyApyPcent: null}
+			]
+		}
+	});
+	const gaugeRewards = toGaugeRewards({
+		data: {
+			poolData: [
+				{
+					gaugeAddress: '0xF69FB60B79E463384B40DBFDFB633AB5A863C9A2',
+					gaugeRewards: [
+						{symbol: 'YB', apy: 0},
+						{symbol: 'BOLD', apy: 2.5}
+					]
+				},
+				{gaugeAddress: null, gaugeRewards: [{symbol: 'X', apy: 9}]}
+			]
+		}
+	});
+
+	it('indexes base APYs by lowercase pool address and skips missing values', (): void => {
+		expect(baseAPYs).toEqual({[PYUSD_POOL]: 0.92});
+	});
+
+	it('keeps only active gauge rewards', (): void => {
+		expect(gaugeRewards).toEqual({[PYUSD_GAUGE]: [{symbol: 'BOLD', apy: 2.5}]});
+	});
+
+	it('adds base and reward APY to both ends of the CRV range', (): void => {
+		const [gauge] = toMainnetPoolGauges({data: {pool: poolGauge}});
+		const gaugeYield = getGaugeYield(gauge, baseAPYs, gaugeRewards);
+
+		expect(gaugeYield.baseAPY).toBe(0.92);
+		expect(gaugeYield.crvAPY).toEqual([0.5, 1.25]);
+		expect(gaugeYield.rewardsAPY).toBe(2.5);
+		expect(gaugeYield.totalAPY[0]).toBeCloseTo(3.92);
+		expect(gaugeYield.totalAPY[1]).toBeCloseTo(4.67);
+	});
+
+	it('falls back to CRV only when Curve has no base or reward data', (): void => {
+		const [gauge] = toMainnetPoolGauges({data: {pool: poolGauge}});
+
+		expect(getGaugeYield(gauge, {}, {}).totalAPY).toEqual([0.5, 1.25]);
 	});
 });

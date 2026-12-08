@@ -3,16 +3,18 @@ import useSWR from 'swr';
 import {useFetch} from '@builtbymom/web3/hooks/useFetch';
 import {coinGeckoPricesSchema} from '@yearn-finance/web-lib/utils/schemas/coinGeckoSchemas';
 
-import {toMainnetPoolGauges} from './curveGauges';
+import {getGaugeYield, toBaseAPYs, toGaugeRewards, toMainnetPoolGauges} from './curveGauges';
 
 import type {TCoinGeckoPrices} from '@yearn-finance/web-lib/utils/schemas/coinGeckoSchemas';
-import type {TCurveGauge} from './schema';
+import type {TCurveGaugeWithYield} from './curveGauges';
 
 const CURVE_ALL_GAUGES_URL = 'https://api.curve.finance/v1/getAllGauges';
+const CURVE_BASE_APYS_URL = 'https://api.curve.finance/v1/getBaseApys/ethereum';
+const CURVE_POOLS_URL = 'https://api.curve.finance/v1/getPools/all/ethereum';
 
 export type TCurveContext = {
 	cgPrices: TCoinGeckoPrices;
-	gauges: TCurveGauge[];
+	gauges: TCurveGaugeWithYield[];
 	isLoadingGauges: boolean;
 };
 
@@ -43,12 +45,30 @@ export const CurveContextApp = ({children}: {children: React.ReactElement}): Rea
 	});
 
 	/* 🔵 - Yearn Finance ******************************************************
-	 **	Fetch all the CurveGauges to be able to create some new if required
+	 **	Fetch all the CurveGauges to be able to create some new if required,
+	 **	plus the pool fee APYs and gauge reward APYs to show the full yield.
 	 ***************************************************************************/
-	const {data: gauges, isLoading: isLoadingGauges} = useSWR(
+	const {data: poolGauges, isLoading: isLoadingGauges} = useSWR(
 		CURVE_ALL_GAUGES_URL,
 		async (url: string) => toMainnetPoolGauges(await fetchJSON(url)),
 		{revalidateOnFocus: false}
+	);
+	const {data: baseAPYs} = useSWR(CURVE_BASE_APYS_URL, async (url: string) => toBaseAPYs(await fetchJSON(url)), {
+		revalidateOnFocus: false
+	});
+	const {data: gaugeRewards} = useSWR(CURVE_POOLS_URL, async (url: string) => toGaugeRewards(await fetchJSON(url)), {
+		revalidateOnFocus: false
+	});
+
+	const gauges = useMemo(
+		(): TCurveGaugeWithYield[] =>
+			(poolGauges || []).map(
+				(gauge): TCurveGaugeWithYield => ({
+					...gauge,
+					yield: getGaugeYield(gauge, baseAPYs || {}, gaugeRewards || {})
+				})
+			),
+		[poolGauges, baseAPYs, gaugeRewards]
 	);
 
 	/* 🔵 - Yearn Finance ******************************************************
@@ -57,7 +77,7 @@ export const CurveContextApp = ({children}: {children: React.ReactElement}): Rea
 	const contextValue = useMemo(
 		(): TCurveContext => ({
 			cgPrices: cgPrices || defaultProps.cgPrices,
-			gauges: gauges || defaultProps.gauges,
+			gauges,
 			isLoadingGauges: isLoadingGauges || defaultProps.isLoadingGauges
 		}),
 		[cgPrices, gauges, isLoadingGauges]

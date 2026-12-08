@@ -5,9 +5,21 @@ import {Renderable} from '@yearn-finance/web-lib/components/Renderable';
 import {IconChevron} from '@yearn-finance/web-lib/icons/IconChevron';
 
 import type {ReactElement} from 'react';
-import type {TDropdownGaugeItemProps, TDropdownGaugeOption, TDropdownGaugeProps} from '@yearn-finance/web-lib/types';
+import type {TDropdownGaugeOption} from '@yearn-finance/web-lib/types';
 
-function DropdownItem({option}: TDropdownGaugeItemProps): ReactElement {
+/* 🔵 - Yearn Finance ******************************************************
+ ** value.APY is the low end of the total APY (base + rewards + unboosted
+ ** CRV) and is used for sorting; apyRange is low end to max CRV boost.
+ **************************************************************************/
+export type TGaugeOption = TDropdownGaugeOption & {apyRange: [number, number]};
+type TGaugeDropdownProps = {
+	options: TGaugeOption[];
+	selected?: TGaugeOption;
+	placeholder?: string;
+	onSelect: (option: TGaugeOption) => void;
+};
+
+function DropdownItem({option}: {option: TGaugeOption}): ReactElement {
 	return (
 		<Combobox.Option value={option}>
 			{({active}): ReactElement => (
@@ -22,7 +34,7 @@ function DropdownItem({option}: TDropdownGaugeItemProps): ReactElement {
 							{option.label}
 						</p>
 						<p className={`${option.icon ? 'pl-2' : 'pl-0'} text-xs font-normal text-neutral-600`}>
-							{`Base APY ${formatPercent(option?.value?.APY || 0, 2, 2, 500)}`}
+							{`APY ${formatPercent(option.apyRange[0], 2, 2, 500)} → ${formatPercent(option.apyRange[1], 2, 2, 500)}`}
 						</p>
 					</div>
 				</div>
@@ -50,12 +62,12 @@ function DropdownEmpty({query}: {query: string}): ReactElement {
 	);
 }
 
-export function Dropdown({options, selected, onSelect, placeholder = ''}: TDropdownGaugeProps): ReactElement {
+export function Dropdown({options, selected, onSelect, placeholder = ''}: TGaugeDropdownProps): ReactElement {
 	const [isOpen, set_isOpen] = useState(false);
 	const [query, set_query] = useState('');
 
 	const orderedOptions = useMemo(
-		(): TDropdownGaugeOption[] =>
+		(): TGaugeOption[] =>
 			(options || []).sort((a, b): number => {
 				if (a.value.APY < b.value.APY) {
 					return 1;
@@ -115,7 +127,7 @@ export function Dropdown({options, selected, onSelect, placeholder = ''}: TDropd
 									className={
 										'w-full cursor-default overflow-x-scroll border-none bg-transparent p-0 outline-none scrollbar-none'
 									}
-									displayValue={(option: TDropdownGaugeOption): string => option.label}
+									displayValue={(option: TGaugeOption): string => option.label}
 									placeholder={placeholder}
 									spellCheck={false}
 									onChange={(event): void => set_query(event.target.value)}

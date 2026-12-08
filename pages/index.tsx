@@ -20,9 +20,9 @@ import {toast} from '@yearn-finance/web-lib/components/yToast';
 import {IconLinkOut} from '@yearn-finance/web-lib/icons/IconLinkOut';
 import {VAULT_FACTORY_ADDRESS, ZERO_ADDRESS} from '@yearn-finance/web-lib/utils/constants';
 
-import type {TCurveGauge} from 'app/contexts/schema';
+import type {TCurveGaugeWithYield} from 'app/contexts/curveGauges';
+import type {TGaugeOption} from 'app/GaugeDropdown';
 import type {ReactElement} from 'react';
-import type {TDropdownGaugeOption} from '@yearn-finance/web-lib/types';
 import type {TAddress} from '@builtbymom/web3/types';
 
 type TGaugeDisplayData = {
@@ -32,7 +32,7 @@ type TGaugeDisplayData = {
 	gaugeAddress: TAddress;
 };
 
-const defaultOption: TDropdownGaugeOption = {
+const defaultOption: TGaugeOption = {
 	label: '',
 	value: {
 		name: '',
@@ -40,14 +40,19 @@ const defaultOption: TDropdownGaugeOption = {
 		poolAddress: ZERO_ADDRESS,
 		gaugeAddress: ZERO_ADDRESS,
 		APY: 0
-	}
+	},
+	apyRange: [0, 0]
 };
+
+function formatAPY(value: number): string {
+	return formatPercent(value, 2, 2, 1_000_000);
+}
 
 function Factory(): ReactElement {
 	const {mutateVaultList} = useYearn();
 	const {provider, isActive} = useWeb3();
 	const {gauges} = useCurve();
-	const [filteredGauges, set_filteredGauges] = useState<TCurveGauge[]>([]);
+	const [filteredGauges, set_filteredGauges] = useState<TCurveGaugeWithYield[]>([]);
 	const [gaugeDisplayData, set_gaugeDisplayData] = useState<TGaugeDisplayData | undefined>(undefined);
 	const [isLoadingGaugeDisplay, set_isLoadingGaugeDisplay] = useState(false);
 	const [estimate, set_estimate] = useState(0n);
@@ -78,9 +83,7 @@ function Factory(): ReactElement {
 			contracts: calls,
 			chainId: YFACTORY_SUPPORTED_NETWORK
 		});
-		set_filteredGauges(
-			gauges.filter((_gauge: TCurveGauge, index: number): boolean => decodeAsBoolean(canCreateVaults[index]))
-		);
+		set_filteredGauges(gauges.filter((_gauge, index): boolean => decodeAsBoolean(canCreateVaults[index])));
 	}, [gauges]);
 
 	/* 🔵 - Yearn Finance ******************************************************
@@ -88,11 +91,11 @@ function Factory(): ReactElement {
 	 ** the extra impossible gauges and formating them to the expected
 	 ** TDropdownGaugeOption type
 	 **************************************************************************/
-	const gaugesOptions = useMemo((): TDropdownGaugeOption[] => {
+	const gaugesOptions = useMemo((): TGaugeOption[] => {
 		return (filteredGauges || [])
-			.filter((item: TCurveGauge): boolean => !isZero(item.gauge_controller?.get_gauge_weight))
+			.filter((item): boolean => !isZero(item.gauge_controller?.get_gauge_weight))
 			.map(
-				(gauge: TCurveGauge): TDropdownGaugeOption => ({
+				(gauge): TGaugeOption => ({
 					label: gauge.name,
 					icon: (
 						<ImageWithFallback
@@ -107,11 +110,17 @@ function Factory(): ReactElement {
 						tokenAddress: toAddress(gauge.swap_token),
 						poolAddress: toAddress(gauge.swap),
 						gaugeAddress: toAddress(gauge.gauge),
-						APY: gauge?.gaugeCrvApy?.[0] || 0
-					}
+						APY: gauge.yield.totalAPY[0]
+					},
+					apyRange: gauge.yield.totalAPY
 				})
 			);
 	}, [filteredGauges]);
+
+	const selectedGaugeYield = useMemo(
+		() => filteredGauges.find(gauge => toAddress(gauge.gauge) === toAddress(gaugeDisplayData?.gaugeAddress))?.yield,
+		[filteredGauges, gaugeDisplayData?.gaugeAddress]
+	);
 
 	/* 🔵 - Yearn Finance ******************************************************
 	 ** Name and symbol from the Curve API are not the one we want to display.
@@ -241,7 +250,7 @@ function Factory(): ReactElement {
 						</div>
 
 						<div className={'col-span-3 w-full space-y-1'}>
-							<p className={'text-neutral-600'}>{'Gauge CRV APY'}</p>
+							<p className={'text-neutral-600'}>{'Est. APY'}</p>
 							<Renderable
 								shouldRender={!isLoadingGaugeDisplay}
 								fallback={loadingFallback()}>
@@ -251,28 +260,26 @@ function Factory(): ReactElement {
 									}>
 									<Renderable shouldRender={!!gaugeDisplayData}>
 										<p className={'overflow-hidden text-ellipsis text-neutral-600'}>
-											{formatPercent(
-												filteredGauges.find(
-													e =>
-														toAddress(e.gauge) === toAddress(gaugeDisplayData?.gaugeAddress)
-												)?.gaugeCrvApy?.[0] || 0,
-												2,
-												2,
-												1000000
-											)}
+											{formatAPY(selectedGaugeYield?.totalAPY[0] || 0)}
 											&nbsp; &rarr; &nbsp;
-											{formatPercent(
-												filteredGauges.find(
-													e =>
-														toAddress(e.gauge) === toAddress(gaugeDisplayData?.gaugeAddress)
-												)?.gaugeCrvApy?.[1] || 0,
-												2,
-												2,
-												1000000
-											)}
+											{formatAPY(selectedGaugeYield?.totalAPY[1] || 0)}
 										</p>
 									</Renderable>
 								</div>
+								<Renderable shouldRender={!!gaugeDisplayData && !!selectedGaugeYield}>
+									<p className={'font-number text-xs text-neutral-600'}>
+										{`Base ${formatAPY(selectedGaugeYield?.baseAPY || 0)} · CRV ${formatAPY(
+											selectedGaugeYield?.crvAPY[0] || 0
+										)} → ${formatAPY(selectedGaugeYield?.crvAPY[1] || 0)}`}
+										{selectedGaugeYield?.rewards.length
+											? ` · Rewards ${selectedGaugeYield.rewards
+													.map(
+														(reward): string => `${reward.symbol} ${formatAPY(reward.apy)}`
+													)
+													.join(', ')}`
+											: ''}
+									</p>
+								</Renderable>
 							</Renderable>
 						</div>
 
