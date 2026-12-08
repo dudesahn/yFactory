@@ -70,7 +70,8 @@ async function fetchCreatableGauges([, ...gaugeAddresses]: string[]): Promise<TA
 
 function Factory(): ReactElement {
 	const {mutateVaultList} = useYearn();
-	const {provider, isActive, address} = useWeb3();
+	const {provider, isActive, address, chainID} = useWeb3();
+	const isOnFactoryNetwork = chainID === YFACTORY_SUPPORTED_NETWORK;
 	const {gauges} = useCurve();
 	const [gaugeDisplayData, set_gaugeDisplayData] = useState<TGaugeDisplayData | undefined>(undefined);
 	const [isLoadingGaugeDisplay, set_isLoadingGaugeDisplay] = useState(false);
@@ -161,7 +162,8 @@ function Factory(): ReactElement {
 	 ** out for a given in/out pair with a specific amount.
 	 **************************************************************************/
 	useAsyncTrigger(async (): Promise<void> => {
-		if (!isActive || toAddress(selectedOption.value.gaugeAddress) === ZERO_ADDRESS) {
+		// The factory is on mainnet only, so an estimate from another chain would be meaningless.
+		if (!isActive || !isOnFactoryNetwork || toAddress(selectedOption.value.gaugeAddress) === ZERO_ADDRESS) {
 			return;
 		}
 
@@ -191,7 +193,24 @@ function Factory(): ReactElement {
 			}
 			set_estimate(0n);
 		}
-	}, [isActive, provider, selectedOption.value.gaugeAddress]);
+	}, [isActive, isOnFactoryNetwork, provider, selectedOption.value.gaugeAddress]);
+
+	/* 🔵 - Yearn Finance ******************************************************
+	 ** Say why there is no gas estimate yet. Deploying from another chain
+	 ** still works, since the wallet is asked to switch to Ethereum first.
+	 **************************************************************************/
+	const deployHint = useMemo((): string => {
+		if (!address) {
+			return 'Connect a wallet to deploy';
+		}
+		if (!isOnFactoryNetwork) {
+			return 'Switch your wallet to Ethereum to deploy';
+		}
+		if (toAddress(selectedOption.value.gaugeAddress) === ZERO_ADDRESS) {
+			return 'Select a Curve pool to deploy';
+		}
+		return `Est. gas ${formatAmount(Number(estimate), 0, 0)}`;
+	}, [address, isOnFactoryNetwork, selectedOption.value.gaugeAddress, estimate]);
 
 	const onCreateNewVault = useCallback(async (): Promise<void> => {
 		const result = await createNewVaultsAndStrategies({
@@ -387,13 +406,7 @@ function Factory(): ReactElement {
 									</Button>
 								</div>
 								<div>
-									<p className={'font-number text-xs'}>
-										{!isActive
-											? address
-												? 'Switch your wallet to Ethereum to deploy'
-												: 'Connect a wallet to deploy'
-											: `Est. gas ${formatAmount(Number(estimate), 0, 0)}`}
-									</p>
+									<p className={'font-number text-xs'}>{deployHint}</p>
 								</div>
 							</div>
 						</div>
