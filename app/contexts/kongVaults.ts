@@ -101,6 +101,7 @@ function toYDaemonVault(row: TKongVault): TYDaemonVault | undefined {
 			description: '',
 			decimals: row.asset.decimals ?? row.decimals
 		},
+		// Kong has no raw totalAssets. The table reads it on-chain through useYearn's totalAssets instead.
 		tvl: {totalAssets: '0', tvl, price: 0},
 		apr: {
 			fees: {
@@ -202,4 +203,21 @@ export function selectFactoryVaults(
 		}
 	}
 	return selected;
+}
+
+type TTotalAssetsResult = {status: 'success'; result: bigint} | {status: 'failure'};
+
+/* 🔵 - Yearn Finance ******************************************************
+ ** Keep only the totalAssets reads that succeeded, keyed by checksummed
+ ** address. A vault missing from the result has no known amount, which is
+ ** different from a successful read of zero.
+ **************************************************************************/
+export function collectTotalAssets(addresses: string[], results: TTotalAssetsResult[]): TDict<bigint> {
+	const totalAssets: TDict<bigint> = {};
+	results.forEach((result, index): void => {
+		if (result.status === 'success' && addresses[index]) {
+			totalAssets[toAddress(addresses[index])] = result.result;
+		}
+	});
+	return totalAssets;
 }

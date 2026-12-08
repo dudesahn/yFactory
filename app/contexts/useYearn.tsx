@@ -6,7 +6,7 @@ import {toAddress} from '@builtbymom/web3/utils';
 import {multicall, readContract} from '@wagmi/core';
 import {VAULT_FACTORY_ADDRESS} from '@yearn-finance/web-lib/utils/constants';
 
-import {selectFactoryVaults, toVaultCollections} from './kongVaults';
+import {collectTotalAssets, selectFactoryVaults, toVaultCollections} from './kongVaults';
 
 import type {ReactElement} from 'react';
 import type {TYDaemonVault} from '@yearn-finance/web-lib/utils/schemas/yDaemonVaultsSchemas';
@@ -31,6 +31,8 @@ const TOTAL_ASSETS_ABI = [
 ] as const;
 
 export type TYearnContext = TVaultCollections & {
+	// Raw totalAssets by checksummed vault address. A vault is absent until its read succeeds.
+	totalAssets: TDict<bigint>;
 	isLoadingVaultList: boolean;
 	mutateVaultList: () => Promise<unknown>;
 };
@@ -39,6 +41,7 @@ const defaultProps: TYearnContext = {
 	vaults: {},
 	vaultsMigrations: {},
 	vaultsRetired: {},
+	totalAssets: {},
 	isLoadingVaultList: false,
 	mutateVaultList: async (): Promise<void> => undefined
 };
@@ -67,7 +70,8 @@ async function fetchFactoryVaults(): Promise<TAddress[]> {
 
 /* 🔵 - Yearn Finance ******************************************************
  ** Kong's list has the USD TVL but not the raw totalAssets the table shows
- ** in token units, so read it for the listed vaults in one multicall.
+ ** in token units, so read it for the listed vaults in one multicall. The
+ ** table renders from Kong's data without waiting for this read.
  **************************************************************************/
 async function fetchTotalAssets([, ...addresses]: string[]): Promise<TDict<bigint>> {
 	const results = await multicall({
@@ -79,13 +83,7 @@ async function fetchTotalAssets([, ...addresses]: string[]): Promise<TDict<bigin
 			functionName: 'totalAssets'
 		}))
 	});
-	const totalAssets: TDict<bigint> = {};
-	results.forEach((result, index): void => {
-		if (result.status === 'success') {
-			totalAssets[toAddress(addresses[index])] = result.result;
-		}
-	});
-	return totalAssets;
+	return collectTotalAssets(addresses, results);
 }
 
 const YearnContext = createContext<TYearnContext>(defaultProps);
@@ -112,38 +110,26 @@ export const YearnContextApp = ({children}: {children: ReactElement}): ReactElem
 		const addresses = Object.keys(factoryVaults).sort();
 		return addresses.length ? ['totalAssets', ...addresses] : null;
 	}, [factoryVaults]);
-	const {
-		data: totalAssets,
-		isLoading: isLoadingTotalAssets,
-		mutate: mutateTotalAssets
-	} = useSWR(totalAssetsKey, fetchTotalAssets, {revalidateOnFocus: false});
-
-	const vaults = useMemo((): TDict<TYDaemonVault> => {
-		const withTotalAssets: TDict<TYDaemonVault> = {};
-		for (const [address, vault] of Object.entries(factoryVaults)) {
-			withTotalAssets[address] = {
-				...vault,
-				tvl: {...vault.tvl, totalAssets: totalAssets?.[toAddress(address)] ?? vault.tvl.totalAssets}
-			};
-		}
-		return withTotalAssets;
-	}, [factoryVaults, totalAssets]);
+	const {data: totalAssets, mutate: mutateTotalAssets} = useSWR(totalAssetsKey, fetchTotalAssets, {
+		revalidateOnFocus: false
+	});
 
 	const contextValue = useMemo(
 		(): TYearnContext => ({
-			vaults,
+			vaults: factoryVaults,
 			vaultsMigrations: collections?.vaultsMigrations || defaultProps.vaultsMigrations,
 			vaultsRetired: collections?.vaultsRetired || defaultProps.vaultsRetired,
-			isLoadingVaultList: isLoadingList || isLoadingDeployedVaults || isLoadingTotalAssets,
+			totalAssets: totalAssets || defaultProps.totalAssets,
+			isLoadingVaultList: isLoadingList || isLoadingDeployedVaults,
 			mutateVaultList: async (): Promise<unknown> =>
 				Promise.all([mutateList(), mutateDeployedVaults(), mutateTotalAssets()])
 		}),
 		[
-			vaults,
+			factoryVaults,
 			collections,
+			totalAssets,
 			isLoadingList,
 			isLoadingDeployedVaults,
-			isLoadingTotalAssets,
 			mutateList,
 			mutateDeployedVaults,
 			mutateTotalAssets

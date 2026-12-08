@@ -1,5 +1,6 @@
 import {useMemo} from 'react';
 import Link from 'next/link';
+import {useYearn} from 'app/contexts/useYearn';
 import {useBalance} from 'app/hooks/useBalance';
 import {getVaultName} from 'app/utils';
 import useWallet from '@builtbymom/web3/contexts/useWallet';
@@ -127,6 +128,32 @@ export function VaultStakedAmount({currentVault}: {currentVault: TYDaemonVault})
 	);
 }
 
+/* 🔵 - Yearn Finance ******************************************************
+ ** The vault's totalAssets in token units, read on-chain. A dash means the
+ ** read has not succeeded yet, so a funded vault never shows as zero.
+ **************************************************************************/
+function VaultTotalAssets({currentVault}: {currentVault: TYDaemonVault}): ReactElement {
+	const {totalAssets} = useYearn();
+	const amount = totalAssets[toAddress(currentVault.address)];
+	if (amount === undefined) {
+		return <p className={'yearn--table-data-section-item-value text-neutral-400'}>{'-'}</p>;
+	}
+	return (
+		<p className={'yearn--table-data-section-item-value'}>
+			<RenderAmount
+				value={Number(toNormalizedBN(amount, currentVault.token.decimals).normalized)}
+				symbol={''}
+				decimals={6}
+				options={{
+					shouldCompactValue: true,
+					maximumFractionDigits: 2,
+					minimumFractionDigits: 2
+				}}
+			/>
+		</p>
+	);
+}
+
 export function VaultsListRow({currentVault}: {currentVault: TYDaemonVault}): ReactElement {
 	const balanceOfWant = useBalance({chainID: currentVault.chainID, address: currentVault.token.address});
 	const balanceOfCoin = useBalance({chainID: currentVault.chainID, address: ETH_TOKEN_ADDRESS});
@@ -213,21 +240,7 @@ export function VaultsListRow({currentVault}: {currentVault: TYDaemonVault}): Re
 						datatype={'number'}>
 						<p className={'yearn--table-data-section-item-label !font-aeonik'}>{'TVL'}</p>
 						<div className={'flex flex-col text-right'}>
-							<p className={'yearn--table-data-section-item-value'}>
-								<RenderAmount
-									value={Number(
-										toNormalizedBN(currentVault.tvl.totalAssets, currentVault.token.decimals)
-											.normalized
-									)}
-									symbol={''}
-									decimals={6}
-									options={{
-										shouldCompactValue: true,
-										maximumFractionDigits: 2,
-										minimumFractionDigits: 2
-									}}
-								/>
-							</p>
+							<VaultTotalAssets currentVault={currentVault} />
 							<small className={'text-xs text-neutral-900/40'}>
 								<RenderAmount
 									value={currentVault.tvl?.tvl}

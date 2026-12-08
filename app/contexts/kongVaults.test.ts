@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {selectFactoryVaults, toVaultCollections} from './kongVaults';
+import {collectTotalAssets, selectFactoryVaults, toVaultCollections} from './kongVaults';
 
 import type {TAddress} from '@builtbymom/web3/types';
 
@@ -144,5 +144,26 @@ describe('selectFactoryVaults', (): void => {
 		expect(Object.keys(selectFactoryVaults(vaults, undefined))).toEqual([
 			'0x0000000000000000000000000000000000000013'
 		]);
+	});
+});
+
+describe('collectTotalAssets', (): void => {
+	it('keeps successful reads, including zero, and leaves failed reads out', (): void => {
+		const addresses = [
+			'0x1fc80cfcf5b345b904a0fb36d4222196ed9eb8a5',
+			'0x0000000000000000000000000000000000000021',
+			'0x0000000000000000000000000000000000000022'
+		];
+		const totalAssets = collectTotalAssets(addresses, [
+			{status: 'success', result: 123n},
+			{status: 'failure'},
+			{status: 'success', result: 0n}
+		]);
+
+		expect(totalAssets).toEqual({
+			'0x1Fc80CfCF5B345b904A0fB36d4222196Ed9eB8a5': 123n,
+			'0x0000000000000000000000000000000000000022': 0n
+		});
+		expect('0x0000000000000000000000000000000000000021' in totalAssets).toBe(false);
 	});
 });
