@@ -2,8 +2,8 @@ import {useCallback} from 'react';
 import {useYearn} from 'app/contexts/useYearn';
 import useWallet from '@builtbymom/web3/contexts/useWallet';
 import {useDeepCompareMemo} from '@react-hookz/web';
-import {isAutomatedVault, type TYDaemonVault} from '@yearn-finance/web-lib/utils/schemas/yDaemonVaultsSchemas';
 
+import type {TYDaemonVault} from '@yearn-finance/web-lib/utils/schemas/yDaemonVaultsSchemas';
 import type {TAddress, TDict} from '@builtbymom/web3/types';
 
 export function useFilteredVaults(
@@ -28,8 +28,9 @@ export function useVaultFilter(
 	const {vaults, vaultsMigrations, vaultsRetired} = useYearn();
 	const {getToken} = useWallet();
 
+	// `vaults` from useYearn holds only this factory's vaults, so no label check is needed here.
 	const filterHoldingsCallback = useCallback(
-		(vault: TYDaemonVault, isFactoryOnly: boolean): boolean => {
+		(vault: TYDaemonVault): boolean => {
 			const vaultHoldings = getToken({address: vault.address, chainID: vault.chainID});
 
 			// [Optimism] Check if staked vaults have holdings
@@ -41,17 +42,7 @@ export function useVaultFilter(
 				}
 			}
 
-			const hasValidBalance = vaultHoldings.balance.raw > 0n;
-			if (hasValidBalance) {
-				if (isFactoryOnly) {
-					if (vault.category === 'Curve' && isAutomatedVault(vault)) {
-						return true;
-					}
-					return false;
-				}
-				return true;
-			}
-			return false;
+			return vaultHoldings.balance.raw > 0n;
 		},
 		[getToken, chains]
 	);
@@ -87,12 +78,9 @@ export function useVaultFilter(
 	const stablesVaults = useFilteredVaults(vaults, ({category}): boolean => category === 'Stablecoin');
 	const balancerVaults = useFilteredVaults(vaults, ({category}): boolean => category === 'Balancer');
 	const cryptoVaults = useFilteredVaults(vaults, ({category}): boolean => category === 'Volatile');
-	const holdingsFactoryVaults = useFilteredVaults(vaults, (vault): boolean => filterHoldingsCallback(vault, true));
-	const holdingsVaults = useFilteredVaults(vaults, (vault): boolean => filterHoldingsCallback(vault, false));
-	const curveFactoryVaults = useFilteredVaults(
-		vaults,
-		(vault): boolean => vault.category === 'Curve' && isAutomatedVault(vault)
-	);
+	const holdingsFactoryVaults = useFilteredVaults(vaults, filterHoldingsCallback);
+	const holdingsVaults = useFilteredVaults(vaults, filterHoldingsCallback);
+	const curveFactoryVaults = useFilteredVaults(vaults, (): boolean => true);
 	const migratableVaults = useFilteredVaults(vaultsMigrations, ({address, chainID}): boolean =>
 		filterMigrationCallback(address, chainID)
 	);

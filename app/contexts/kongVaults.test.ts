@@ -1,6 +1,8 @@
 import {describe, expect, it} from 'vitest';
 
-import {toVaultCollections} from './kongVaults';
+import {selectFactoryVaults, toVaultCollections} from './kongVaults';
+
+import type {TAddress} from '@builtbymom/web3/types';
 
 function kongRow(overrides: {[key: string]: unknown} = {}): {[key: string]: unknown} {
 	return {
@@ -110,6 +112,37 @@ describe('toVaultCollections', (): void => {
 			'0x0000000000000000000000000000000000000005',
 			'0x1Fc80CfCF5B345b904A0fB36d4222196Ed9eB8a5',
 			'0x0000000000000000000000000000000000000004'
+		]);
+	});
+});
+
+describe('selectFactoryVaults', (): void => {
+	const plainLabel = kongRow({address: '0x0000000000000000000000000000000000000011', type: 'Yearn Vault'});
+	const autoLabel = kongRow({address: '0x0000000000000000000000000000000000000012', category: 'auto'});
+	const notFromFactory = kongRow({address: '0x0000000000000000000000000000000000000013'});
+	const {vaults} = toVaultCollections([plainLabel, autoLabel, notFromFactory]);
+
+	it('keeps the vaults the factory deployed, whatever their Kong labels', (): void => {
+		const deployed = [
+			'0x0000000000000000000000000000000000000011',
+			'0x0000000000000000000000000000000000000012'
+		] as TAddress[];
+
+		expect(Object.keys(selectFactoryVaults(vaults, deployed)).sort()).toEqual(deployed);
+	});
+
+	it('matches deployed addresses regardless of case', (): void => {
+		const deployed = ['0x1fc80cfcf5b345b904a0fb36d4222196ed9eb8a5'] as TAddress[];
+		const {vaults: dola} = toVaultCollections([kongRow()]);
+
+		expect(Object.keys(selectFactoryVaults(dola, deployed))).toEqual([
+			'0x1Fc80CfCF5B345b904A0fB36d4222196Ed9eB8a5'
+		]);
+	});
+
+	it('falls back to Curve automated labels when the factory list is unavailable', (): void => {
+		expect(Object.keys(selectFactoryVaults(vaults, undefined))).toEqual([
+			'0x0000000000000000000000000000000000000013'
 		]);
 	});
 });

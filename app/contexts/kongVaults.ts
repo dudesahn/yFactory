@@ -1,9 +1,10 @@
 import {zeroAddress} from 'viem';
 import {z} from 'zod';
-import {yDaemonVaultSchema} from '@yearn-finance/web-lib/utils/schemas/yDaemonVaultsSchemas';
+import {toAddress} from '@builtbymom/web3/utils';
+import {isAutomatedVault, yDaemonVaultSchema} from '@yearn-finance/web-lib/utils/schemas/yDaemonVaultsSchemas';
 
 import type {TYDaemonVault} from '@yearn-finance/web-lib/utils/schemas/yDaemonVaultsSchemas';
-import type {TDict} from '@builtbymom/web3/types';
+import type {TAddress, TDict} from '@builtbymom/web3/types';
 
 const optionalNumber = z.number().nullish().catch(undefined);
 const optionalString = z.string().nullish().catch(undefined);
@@ -177,4 +178,28 @@ export function toVaultCollections(rows: unknown[]): TVaultCollections {
 		}
 	}
 	return collections;
+}
+
+/* 🔵 - Yearn Finance ******************************************************
+ ** Keep the vaults this factory deployed. Kong's category and type labels
+ ** are not consistent for factory vaults (some are 'Stablecoin', 'auto' or
+ ** a plain 'Yearn Vault'), so membership comes from the factory's own
+ ** allDeployedVaults list. If that read failed, fall back to the labels so
+ ** the table still shows most vaults.
+ **************************************************************************/
+export function selectFactoryVaults(
+	vaults: TDict<TYDaemonVault>,
+	factoryVaults: TAddress[] | undefined
+): TDict<TYDaemonVault> {
+	const deployed = factoryVaults ? new Set(factoryVaults.map(address => toAddress(address))) : undefined;
+	const selected: TDict<TYDaemonVault> = {};
+	for (const [address, vault] of Object.entries(vaults)) {
+		const isFactoryVault = deployed
+			? deployed.has(toAddress(vault.address))
+			: vault.category === 'Curve' && isAutomatedVault(vault);
+		if (isFactoryVault) {
+			selected[address] = vault;
+		}
+	}
+	return selected;
 }
