@@ -8,7 +8,7 @@ import {ETH_TOKEN_ADDRESS, WETH_TOKEN_ADDRESS, WFTM_TOKEN_ADDRESS} from '@yearn-
 import type {TYDaemonVaults} from '@yearn-finance/web-lib/utils/schemas/yDaemonVaultsSchemas';
 import type {TSortDirection} from '@builtbymom/web3/types';
 
-export type TPossibleSortBy = 'apr' | 'estAPR' | 'tvl' | 'name' | 'deposited' | 'available' | 'featuringScore';
+export type TPossibleSortBy = 'estAPR' | 'tvl' | 'name' | 'deposited' | 'available' | 'featuringScore';
 
 export function useSortVaults(
 	vaultList: TYDaemonVaults,
@@ -33,26 +33,8 @@ export function useSortVaults(
 		(): TYDaemonVaults =>
 			vaultList.sort((a, b): number =>
 				numberSort({
-					a:
-						a.apr?.forwardAPR?.type === ''
-							? (a.apr?.netAPR || 0) + (a.apr?.extra?.stakingRewardsAPR || 0)
-							: (a.apr?.forwardAPR?.netAPR || 0) + (a.apr?.extra?.stakingRewardsAPR || 0),
-					b:
-						b.apr?.forwardAPR?.type === ''
-							? (b.apr?.netAPR || 0) + (b.apr?.extra?.stakingRewardsAPR || 0)
-							: (b.apr?.forwardAPR?.netAPR || 0) + (b.apr?.extra?.stakingRewardsAPR || 0),
-					sortDirection
-				})
-			),
-		[sortDirection, vaultList]
-	);
-
-	const sortedByAPR = useCallback(
-		(): TYDaemonVaults =>
-			vaultList.sort((a, b): number =>
-				numberSort({
-					a: a.apr?.netAPR || 0,
-					b: b.apr?.netAPR || 0,
+					a: a.apr?.forwardAPR?.netAPR || 0,
+					b: b.apr?.forwardAPR?.netAPR || 0,
 					sortDirection
 				})
 			),
@@ -120,9 +102,6 @@ export function useSortVaults(
 		if (sortBy === 'estAPR') {
 			return sortedByForwardAPR();
 		}
-		if (sortBy === 'apr') {
-			return sortedByAPR();
-		}
 		if (sortBy === 'tvl') {
 			return sortedByTVL();
 		}
@@ -144,7 +123,6 @@ export function useSortVaults(
 		sortedByName,
 		sortedByForwardAPR,
 		sortedByTVL,
-		sortedByAPR,
 		sortedByDeposited,
 		sortedByAvailable,
 		sortedByFeaturingScore

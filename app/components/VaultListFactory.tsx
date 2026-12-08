@@ -1,10 +1,10 @@
 import {useMemo} from 'react';
+import {useYearn} from 'app/contexts/useYearn';
 import {useVaultFilter} from 'app/hooks/useFilteredVaults';
 import {useSortVaults} from 'app/hooks/useSortVaults';
 import {useQueryArguments} from 'app/hooks/useVaultsQueryArgs';
 import {ALL_VAULTS_FACTORY_CATEGORIES_KEYS} from 'app/utils';
 import {isZero} from '@builtbymom/web3/utils';
-import {useYearn} from '@yearn-finance/web-lib/contexts/useYearn';
 import {IconChain} from '@yearn-finance/web-lib/icons/IconChain';
 
 import {ListHead} from './ListHead';
@@ -111,7 +111,7 @@ export function VaultListFactory(): ReactElement {
 			</div>
 
 			<ListHead
-				dataClassName={'grid-cols-10'}
+				dataClassName={'grid-cols-8'}
 				sortBy={sortBy}
 				sortDirection={sortDirection}
 				onSort={(newSortBy: string, newSortDirection: string): void => {
@@ -122,7 +122,6 @@ export function VaultListFactory(): ReactElement {
 					{label: <IconChain />, value: 'chain', sortable: false, className: 'col-span-1'},
 					{label: 'Token', value: 'name', sortable: true},
 					{label: 'Est. APR', value: 'estAPR', sortable: true, className: 'col-span-2'},
-					{label: 'Hist. APR', value: 'apr', sortable: true, className: 'col-span-2'},
 					{label: 'Available', value: 'available', sortable: true, className: 'col-span-2'},
 					{label: 'Holdings', value: 'deposited', sortable: true, className: 'col-span-2'},
 					{label: 'Deposits', value: 'tvl', sortable: true, className: 'col-span-2'}

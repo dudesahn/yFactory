@@ -5,7 +5,6 @@ import {getVaultName} from 'app/utils';
 import useWallet from '@builtbymom/web3/contexts/useWallet';
 import {formatAmount, isZero, toAddress, toNormalizedBN} from '@builtbymom/web3/utils';
 import {ImageWithFallback} from '@yearn-finance/web-lib/components/ImageWithFallback';
-import {Renderable} from '@yearn-finance/web-lib/components/Renderable';
 import {ETH_TOKEN_ADDRESS, WETH_TOKEN_ADDRESS, WFTM_TOKEN_ADDRESS} from '@yearn-finance/web-lib/utils/constants';
 
 import {RenderAmount} from './common/RenderAmount';
@@ -13,94 +12,23 @@ import {RenderAmount} from './common/RenderAmount';
 import type {ReactElement} from 'react';
 import type {TYDaemonVault} from '@yearn-finance/web-lib/utils/schemas/yDaemonVaultsSchemas';
 
+/* 🔵 - Yearn Finance ******************************************************
+ ** Kong's forward (estimated) APR. Vaults without an estimate show a dash
+ ** instead of falling back to a historical figure labelled as an estimate.
+ **************************************************************************/
 export function VaultForwardAPR({currentVault}: {currentVault: TYDaemonVault}): ReactElement {
-	const isEthMainnet = currentVault.chainID === 1;
-	if (currentVault.apr.forwardAPR.type === '') {
-		const hasZeroAPR =
-			isZero(currentVault.apr?.netAPR) || Number(Number(currentVault.apr?.netAPR || 0).toFixed(2)) === 0;
-		const boostedAPR = currentVault.apr.extra.stakingRewardsAPR + currentVault.apr.netAPR;
-		const hasZeroBoostedAPR = isZero(boostedAPR) || Number(boostedAPR.toFixed(2)) === 0;
-
-		if (currentVault.apr?.extra.stakingRewardsAPR > 0) {
-			return (
-				<div className={'flex flex-col text-right'}>
-					<span className={'tooltip'}>
-						<b className={'yearn--table-data-section-item-value'}>
-							<Renderable
-								shouldRender={!currentVault.apr.forwardAPR?.type.includes('new')}
-								fallback={'NEW'}>
-								{'⚡️ '}
-								<span
-									className={
-										'underline decoration-neutral-600/30 decoration-dotted underline-offset-4 transition-opacity hover:decoration-neutral-600'
-									}>
-									<RenderAmount
-										shouldHideTooltip={hasZeroBoostedAPR}
-										value={boostedAPR}
-										symbol={'percent'}
-										decimals={6}
-									/>
-								</span>
-							</Renderable>
-						</b>
-						<span className={'tooltipLight bottom-full mb-1'}>
-							<div
-								className={
-									'font-number w-fit border border-neutral-300 bg-neutral-100 p-1 px-2 text-center text-xxs text-neutral-900'
-								}>
-								<div className={'flex flex-col items-start justify-start text-left'}>
-									<div
-										className={
-											'font-number flex w-full flex-row justify-between space-x-4 whitespace-nowrap text-neutral-400 md:text-xs'
-										}>
-										<p>{'• Base APR '}</p>
-										<RenderAmount
-											shouldHideTooltip
-											value={currentVault.apr.netAPR}
-											symbol={'percent'}
-											decimals={6}
-										/>
-									</div>
-
-									<div
-										className={
-											'font-number flex w-full flex-row justify-between space-x-4 whitespace-nowrap text-neutral-400 md:text-xs'
-										}>
-										<p>{'• Rewards APR '}</p>
-										<RenderAmount
-											shouldHideTooltip
-											value={currentVault.apr.extra.stakingRewardsAPR}
-											symbol={'percent'}
-											decimals={6}
-										/>
-									</div>
-								</div>
-							</div>
-						</span>
-					</span>
-				</div>
-			);
-		}
+	const {forwardAPR} = currentVault.apr;
+	if (forwardAPR.type === '') {
 		return (
 			<div className={'flex flex-col text-right'}>
-				<b className={'yearn--table-data-section-item-value'}>
-					<Renderable
-						shouldRender={!currentVault.apr.forwardAPR?.type.includes('new')}
-						fallback={'NEW'}>
-						<RenderAmount
-							value={currentVault.apr?.netAPR}
-							shouldHideTooltip={hasZeroAPR}
-							symbol={'percent'}
-							decimals={6}
-						/>
-					</Renderable>
-				</b>
+				<b className={'yearn--table-data-section-item-value text-neutral-400'}>{'-'}</b>
 			</div>
 		);
 	}
 
-	if (isEthMainnet && currentVault.apr.forwardAPR.composite?.boost > 0 && !currentVault.apr.extra.stakingRewardsAPR) {
-		const unBoostedAPR = currentVault.apr.forwardAPR.netAPR / currentVault.apr.forwardAPR.composite.boost;
+	const hasZeroAPR = isZero(forwardAPR.netAPR) || Number(forwardAPR.netAPR.toFixed(2)) === 0;
+	if (currentVault.chainID === 1 && forwardAPR.composite?.boost > 0) {
+		const unBoostedAPR = forwardAPR.netAPR / forwardAPR.composite.boost;
 		return (
 			<span className={'tooltip'}>
 				<div className={'flex flex-col text-right'}>
@@ -108,26 +36,15 @@ export function VaultForwardAPR({currentVault}: {currentVault: TYDaemonVault}): 
 						className={
 							'yearn--table-data-section-item-value underline decoration-neutral-600/30 decoration-dotted underline-offset-4 transition-opacity hover:decoration-neutral-600'
 						}>
-						<Renderable
-							shouldRender={!currentVault.apr.forwardAPR?.type.includes('new')}
-							fallback={'NEW'}>
-							<RenderAmount
-								shouldHideTooltip
-								value={currentVault.apr.forwardAPR.netAPR}
-								symbol={'percent'}
-								decimals={6}
-							/>
-						</Renderable>
+						<RenderAmount
+							shouldHideTooltip
+							value={forwardAPR.netAPR}
+							symbol={'percent'}
+							decimals={6}
+						/>
 					</b>
 					<small className={'text-xs text-neutral-900'}>
-						<Renderable
-							shouldRender={
-								isEthMainnet &&
-								currentVault.apr.forwardAPR.composite?.boost > 0 &&
-								!currentVault.apr.extra.stakingRewardsAPR
-							}>
-							{`BOOST ${formatAmount(currentVault.apr.forwardAPR.composite?.boost, 2, 2)}x`}
-						</Renderable>
+						{`BOOST ${formatAmount(forwardAPR.composite.boost, 2, 2)}x`}
 					</small>
 					<span className={'tooltipLight bottom-full mb-1'}>
 						<div
@@ -153,7 +70,7 @@ export function VaultForwardAPR({currentVault}: {currentVault: TYDaemonVault}): 
 										'font-number flex w-full flex-row justify-between space-x-4 whitespace-nowrap text-neutral-400 md:text-xs'
 									}>
 									<p>{'• Boost '}</p>
-									<p>{`${formatAmount(currentVault.apr.forwardAPR.composite.boost, 2, 2)} x`}</p>
+									<p>{`${formatAmount(forwardAPR.composite.boost, 2, 2)} x`}</p>
 								</div>
 							</div>
 						</div>
@@ -163,163 +80,15 @@ export function VaultForwardAPR({currentVault}: {currentVault: TYDaemonVault}): 
 		);
 	}
 
-	if (currentVault.apr?.extra.stakingRewardsAPR > 0) {
-		const boostedAPR = currentVault.apr.extra.stakingRewardsAPR + currentVault.apr.forwardAPR.netAPR;
-		const hasZeroBoostedAPR = isZero(boostedAPR) || Number(boostedAPR.toFixed(2)) === 0;
-		return (
-			<div className={'flex flex-col text-right'}>
-				<span className={'tooltip'}>
-					<b className={'yearn--table-data-section-item-value'}>
-						<Renderable
-							shouldRender={!currentVault.apr.forwardAPR?.type.includes('new')}
-							fallback={'NEW'}>
-							{'⚡️ '}
-							<span
-								className={
-									'underline decoration-neutral-600/30 decoration-dotted underline-offset-4 transition-opacity hover:decoration-neutral-600'
-								}>
-								<RenderAmount
-									shouldHideTooltip={hasZeroBoostedAPR}
-									value={boostedAPR}
-									symbol={'percent'}
-									decimals={6}
-								/>
-							</span>
-						</Renderable>
-					</b>
-					<span className={'tooltipLight bottom-full mb-1'}>
-						<div
-							className={
-								'font-number w-fit border border-neutral-300 bg-neutral-100 p-1 px-2 text-center text-xxs text-neutral-900'
-							}>
-							<div className={'flex flex-col items-start justify-start text-left'}>
-								<div
-									className={
-										'font-number flex w-full flex-row justify-between space-x-4 whitespace-nowrap text-neutral-400 md:text-xs'
-									}>
-									<p>{'• Base APR '}</p>
-									<RenderAmount
-										shouldHideTooltip
-										value={currentVault.apr.forwardAPR.netAPR}
-										symbol={'percent'}
-										decimals={6}
-									/>
-								</div>
-
-								<div
-									className={
-										'font-number flex w-full flex-row justify-between space-x-4 whitespace-nowrap text-neutral-400 md:text-xs'
-									}>
-									<p>{'• Rewards APR '}</p>
-									<RenderAmount
-										shouldHideTooltip
-										value={currentVault.apr.extra.stakingRewardsAPR}
-										symbol={'percent'}
-										decimals={6}
-									/>
-								</div>
-							</div>
-						</div>
-					</span>
-				</span>
-			</div>
-		);
-	}
-
-	const hasZeroAPR =
-		isZero(currentVault.apr?.netAPR) || Number(Number(currentVault.apr?.netAPR || 0).toFixed(2)) === 0;
 	return (
 		<div className={'flex flex-col text-right'}>
 			<b className={'yearn--table-data-section-item-value'}>
-				<Renderable
-					shouldRender={!currentVault.apr.forwardAPR?.type.includes('new')}
-					fallback={'NEW'}>
-					<RenderAmount
-						shouldHideTooltip={hasZeroAPR}
-						value={currentVault.apr.forwardAPR.netAPR}
-						symbol={'percent'}
-						decimals={6}
-					/>
-				</Renderable>
-			</b>
-		</div>
-	);
-}
-
-function VaultHistoricalAPR({currentVault}: {currentVault: TYDaemonVault}): ReactElement {
-	const hasZeroAPR =
-		isZero(currentVault.apr?.netAPR) || Number(Number(currentVault.apr?.netAPR || 0).toFixed(2)) === 0;
-	const monthlyAPR = currentVault.apr.points.monthAgo;
-	const weeklyAPR = currentVault.apr.points.weekAgo;
-
-	if (currentVault.apr?.extra.stakingRewardsAPR > 0) {
-		return (
-			<div className={'flex flex-col text-right'}>
-				<span className={'tooltip'}>
-					<b className={'yearn--table-data-section-item-value'}>
-						<Renderable
-							shouldRender={!currentVault.apr?.type.includes('new')}
-							fallback={'NEW'}>
-							<span
-								className={
-									'underline decoration-neutral-600/30 decoration-dotted underline-offset-4 transition-opacity hover:decoration-neutral-600'
-								}>
-								<RenderAmount
-									shouldHideTooltip={hasZeroAPR}
-									value={isZero(monthlyAPR) ? weeklyAPR : monthlyAPR}
-									symbol={'percent'}
-									decimals={6}
-								/>
-							</span>
-						</Renderable>
-					</b>
-					<span className={'tooltipLight bottom-full mb-1'}>
-						<div
-							className={
-								'font-number w-fit border border-neutral-300 bg-neutral-100 p-1 px-2 text-center text-xxs text-neutral-900'
-							}>
-							<div className={'flex flex-col items-start justify-start text-left'}>
-								<div
-									className={
-										'font-number flex w-full flex-row justify-between space-x-4 whitespace-nowrap text-neutral-400 md:text-xs'
-									}>
-									<p>{'• Base APR '}</p>
-									<RenderAmount
-										shouldHideTooltip
-										value={isZero(monthlyAPR) ? weeklyAPR : monthlyAPR}
-										symbol={'percent'}
-										decimals={6}
-									/>
-								</div>
-
-								<div
-									className={
-										'font-number flex w-full flex-row justify-between space-x-4 whitespace-nowrap text-neutral-400 md:text-xs'
-									}>
-									<p>{'• Rewards APR '}</p>
-									<p>{'N/A'}</p>
-								</div>
-							</div>
-						</div>
-					</span>
-				</span>
-			</div>
-		);
-	}
-
-	return (
-		<div className={'flex flex-col text-right'}>
-			<b className={'yearn--table-data-section-item-value'}>
-				<Renderable
-					shouldRender={!currentVault.apr?.type.includes('new')}
-					fallback={'NEW'}>
-					<RenderAmount
-						value={isZero(monthlyAPR) ? weeklyAPR : monthlyAPR}
-						shouldHideTooltip={hasZeroAPR}
-						symbol={'percent'}
-						decimals={6}
-					/>
-				</Renderable>
+				<RenderAmount
+					shouldHideTooltip={hasZeroAPR}
+					value={forwardAPR.netAPR}
+					symbol={'percent'}
+					decimals={6}
+				/>
 			</b>
 		</div>
 	);
@@ -407,19 +176,12 @@ export function VaultsListRow({currentVault}: {currentVault: TYDaemonVault}): Re
 					</div>
 				</div>
 
-				<div className={'col-span-5 grid grid-cols-1 gap-0 md:grid-cols-10 md:gap-x-7'}>
+				<div className={'col-span-5 grid grid-cols-1 gap-0 md:grid-cols-8 md:gap-x-7'}>
 					<div
 						className={'yearn--table-data-section-item md:col-span-2'}
 						datatype={'number'}>
 						<p className={'yearn--table-data-section-item-label !font-aeonik'}>{'Estimated APR'}</p>
 						<VaultForwardAPR currentVault={currentVault} />
-					</div>
-
-					<div
-						className={'yearn--table-data-section-item md:col-span-2'}
-						datatype={'number'}>
-						<p className={'yearn--table-data-section-item-label !font-aeonik'}>{'Historical APR'}</p>
-						<VaultHistoricalAPR currentVault={currentVault} />
 					</div>
 
 					<div
