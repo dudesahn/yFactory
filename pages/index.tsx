@@ -2,13 +2,15 @@ import {useCallback, useMemo, useState} from 'react';
 import {VAULT_FACTORY_ABI} from 'app/abi/vaultFactory.abi';
 import {createNewVaultsAndStrategies, gasOfCreateNewVaultsAndStrategies} from 'app/actions';
 import {VaultListFactory} from 'app/components/VaultListFactory';
+import {filterCreatableGauges, toEligibilityCandidates} from 'app/contexts/curveGauges';
 import {useCurve} from 'app/contexts/useCurve';
 import {useYearn} from 'app/contexts/useYearn';
 import {Dropdown} from 'app/GaugeDropdown';
 import {YFACTORY_SUPPORTED_NETWORK} from 'app/utils';
+import useSWR from 'swr';
 import {useWeb3} from '@builtbymom/web3/contexts/useWeb3';
 import {useAsyncTrigger} from '@builtbymom/web3/hooks/useAsyncTrigger';
-import {formatAmount, formatPercent, isZero, isZeroAddress, toAddress} from '@builtbymom/web3/utils';
+import {formatAmount, formatPercent, isZeroAddress, toAddress} from '@builtbymom/web3/utils';
 import {decodeAsBoolean, decodeAsString} from '@builtbymom/web3/utils/decoder';
 import {defaultTxStatus} from '@builtbymom/web3/utils/wagmi/transaction';
 import {getNetwork} from '@builtbymom/web3/utils/wagmi/utils';
@@ -20,7 +22,6 @@ import {toast} from '@yearn-finance/web-lib/components/yToast';
 import {IconLinkOut} from '@yearn-finance/web-lib/icons/IconLinkOut';
 import {VAULT_FACTORY_ADDRESS, ZERO_ADDRESS} from '@yearn-finance/web-lib/utils/constants';
 
-import type {TCurveGaugeWithYield} from 'app/contexts/curveGauges';
 import type {TGaugeOption} from 'app/GaugeDropdown';
 import type {ReactElement} from 'react';
 import type {TAddress} from '@builtbymom/web3/types';
@@ -48,11 +49,29 @@ function formatAPY(value: number): string {
 	return formatPercent(value, 2, 2, 1_000_000);
 }
 
+/* 🔵 - Yearn Finance ******************************************************
+ ** Only a vault for a gauge with no already created vault can be created.
+ ** Ask the factory which of the candidate gauges are still open.
+ **************************************************************************/
+async function fetchCreatableGauges([, ...gaugeAddresses]: string[]): Promise<TAddress[]> {
+	const results = await multicall({
+		contracts: gaugeAddresses.map(gaugeAddress => ({
+			address: VAULT_FACTORY_ADDRESS,
+			abi: VAULT_FACTORY_ABI,
+			functionName: 'canCreateVaultPermissionlessly' as const,
+			args: [toAddress(gaugeAddress)]
+		})),
+		chainId: YFACTORY_SUPPORTED_NETWORK
+	});
+	return gaugeAddresses
+		.filter((_gaugeAddress, index): boolean => decodeAsBoolean(results[index]))
+		.map((gaugeAddress): TAddress => toAddress(gaugeAddress));
+}
+
 function Factory(): ReactElement {
 	const {mutateVaultList} = useYearn();
 	const {provider, isActive, address} = useWeb3();
 	const {gauges} = useCurve();
-	const [filteredGauges, set_filteredGauges] = useState<TCurveGaugeWithYield[]>([]);
 	const [gaugeDisplayData, set_gaugeDisplayData] = useState<TGaugeDisplayData | undefined>(undefined);
 	const [isLoadingGaugeDisplay, set_isLoadingGaugeDisplay] = useState(false);
 	const [estimate, set_estimate] = useState(0n);
@@ -61,30 +80,18 @@ function Factory(): ReactElement {
 	const [txStatus, set_txStatus] = useState(defaultTxStatus);
 
 	/* 🔵 - Yearn Finance ******************************************************
-	 ** Only a vault for a gauge with no already created vault can be created.
-	 ** This means we need to check, for all the gauges if we already have an
-	 ** associated vault.
+	 ** The eligibility check is keyed on the candidate gauge addresses only,
+	 ** so it runs once per gauge list. Its result is joined with the latest
+	 ** gauges, which keeps base and reward APYs that arrive after it.
 	 **************************************************************************/
-	const onRetriggerGaugesAction = useAsyncTrigger(async (): Promise<void> => {
-		if (isZero((gauges || []).length)) {
-			return set_filteredGauges([]);
-		}
-
-		const baseContract = {address: VAULT_FACTORY_ADDRESS, abi: VAULT_FACTORY_ABI};
-		const calls = [];
-		for (const gauge of gauges) {
-			calls.push({
-				...baseContract,
-				functionName: 'canCreateVaultPermissionlessly',
-				args: [toAddress(gauge.gauge)]
-			});
-		}
-		const canCreateVaults = await multicall({
-			contracts: calls,
-			chainId: YFACTORY_SUPPORTED_NETWORK
-		});
-		set_filteredGauges(gauges.filter((_gauge, index): boolean => decodeAsBoolean(canCreateVaults[index])));
+	const eligibilityKey = useMemo((): string[] | null => {
+		const candidates = toEligibilityCandidates(gauges);
+		return candidates.length ? ['canCreateVaultPermissionlessly', ...candidates] : null;
 	}, [gauges]);
+	const {data: creatableGauges, mutate: mutateCreatableGauges} = useSWR(eligibilityKey, fetchCreatableGauges, {
+		revalidateOnFocus: false
+	});
+	const filteredGauges = useMemo(() => filterCreatableGauges(gauges, creatableGauges), [gauges, creatableGauges]);
 
 	/* 🔵 - Yearn Finance ******************************************************
 	 ** We need to create the possible elements for the dropdown by removing all
@@ -92,29 +99,27 @@ function Factory(): ReactElement {
 	 ** TDropdownGaugeOption type
 	 **************************************************************************/
 	const gaugesOptions = useMemo((): TGaugeOption[] => {
-		return (filteredGauges || [])
-			.filter((item): boolean => !isZero(item.gauge_controller?.get_gauge_weight))
-			.map(
-				(gauge): TGaugeOption => ({
-					label: gauge.name,
-					icon: (
-						<ImageWithFallback
-							src={`${process.env.BASE_YEARN_ASSETS_URI}/1/${toAddress(gauge.swap_token)}/logo-32.png`}
-							alt={gauge.name}
-							width={32}
-							height={32}
-						/>
-					),
-					value: {
-						name: gauge.name,
-						tokenAddress: toAddress(gauge.swap_token),
-						poolAddress: toAddress(gauge.swap),
-						gaugeAddress: toAddress(gauge.gauge),
-						APY: gauge.yield.totalAPY[0]
-					},
-					apyRange: gauge.yield.totalAPY
-				})
-			);
+		return filteredGauges.map(
+			(gauge): TGaugeOption => ({
+				label: gauge.name,
+				icon: (
+					<ImageWithFallback
+						src={`${process.env.BASE_YEARN_ASSETS_URI}/1/${toAddress(gauge.swap_token)}/logo-32.png`}
+						alt={gauge.name}
+						width={32}
+						height={32}
+					/>
+				),
+				value: {
+					name: gauge.name,
+					tokenAddress: toAddress(gauge.swap_token),
+					poolAddress: toAddress(gauge.swap),
+					gaugeAddress: toAddress(gauge.gauge),
+					APY: gauge.yield.totalAPY[0]
+				},
+				apyRange: gauge.yield.totalAPY
+			})
+		);
 	}, [filteredGauges]);
 
 	const selectedGaugeYield = useMemo(
@@ -198,10 +203,10 @@ function Factory(): ReactElement {
 		});
 		if (result.isSuccessful) {
 			await setTimeout(async (): Promise<void> => {
-				await Promise.all([onRetriggerGaugesAction(), mutateVaultList()]);
+				await Promise.all([mutateCreatableGauges(), mutateVaultList()]);
 			}, 1000);
 		}
-	}, [onRetriggerGaugesAction, mutateVaultList, provider, selectedOption.value.gaugeAddress]);
+	}, [mutateCreatableGauges, mutateVaultList, provider, selectedOption.value.gaugeAddress]);
 
 	function loadingFallback(): ReactElement {
 		return (

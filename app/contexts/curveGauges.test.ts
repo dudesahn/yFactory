@@ -1,6 +1,16 @@
 import {describe, expect, it} from 'vitest';
+import {toAddress} from '@builtbymom/web3/utils';
 
-import {getGaugeYield, toBaseAPYs, toGaugeRewards, toMainnetPoolGauges} from './curveGauges';
+import {
+	filterCreatableGauges,
+	getGaugeYield,
+	toBaseAPYs,
+	toEligibilityCandidates,
+	toGaugeRewards,
+	toMainnetPoolGauges
+} from './curveGauges';
+
+import type {TAddress} from '@builtbymom/web3/types';
 
 const PYUSD_POOL = '0x625e92624bc2d88619accc1788365a69767f6200';
 const PYUSD_GAUGE = '0xf69fb60b79e463384b40dbfdfb633ab5a863c9a2';
@@ -111,5 +121,40 @@ describe('gauge yield', (): void => {
 		const [gauge] = toMainnetPoolGauges({data: {pool: poolGauge}});
 
 		expect(getGaugeYield(gauge, {}, {}).totalAPY).toEqual([0.5, 1.25]);
+	});
+});
+
+describe('gauge eligibility', (): void => {
+	const noWeight = {
+		...poolGauge,
+		gauge: '0x0000000000000000000000000000000000000005',
+		gauge_controller: {get_gauge_weight: '0'}
+	};
+	const otherPool = {...poolGauge, gauge: '0x0000000000000000000000000000000000000004'};
+	const gauges = toMainnetPoolGauges({data: {pool: poolGauge, noWeight, otherPool}});
+
+	it('checks only gauges with weight, in a stable order', (): void => {
+		expect(toEligibilityCandidates(gauges)).toEqual([
+			'0x0000000000000000000000000000000000000004',
+			toAddress(PYUSD_GAUGE)
+		]);
+	});
+
+	it('keeps yields that arrive after the eligibility check', (): void => {
+		const creatable = ['0xf69fb60b79e463384b40dbfdfb633ab5a863c9a2'] as TAddress[];
+		const crvOnly = gauges.map(gauge => ({...gauge, yield: getGaugeYield(gauge, {}, {})}));
+		const withRewards = gauges.map(gauge => ({
+			...gauge,
+			yield: getGaugeYield(gauge, {[PYUSD_POOL]: 0.92}, {[PYUSD_GAUGE]: [{symbol: 'BOLD', apy: 2.5}]})
+		}));
+
+		expect(filterCreatableGauges(crvOnly, creatable).map(gauge => gauge.yield.totalAPY)).toEqual([[0.5, 1.25]]);
+		const [latest] = filterCreatableGauges(withRewards, creatable);
+		expect(latest.gauge.toLowerCase()).toBe(PYUSD_GAUGE);
+		expect(latest.yield.totalAPY[1]).toBeCloseTo(4.67);
+	});
+
+	it('lists nothing until the eligibility check has finished', (): void => {
+		expect(filterCreatableGauges(gauges, undefined)).toEqual([]);
 	});
 });

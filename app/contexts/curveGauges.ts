@@ -1,8 +1,9 @@
 import {z} from 'zod';
+import {isZero, toAddress} from '@builtbymom/web3/utils';
 
 import {curveGaugeSchema} from './schema';
 
-import type {TDict} from '@builtbymom/web3/types';
+import type {TAddress, TDict} from '@builtbymom/web3/types';
 import type {TCurveGauge} from './schema';
 
 /* 🔵 - Yearn Finance ******************************************************
@@ -121,4 +122,29 @@ export function getGaugeYield(
 		rewardsAPY,
 		totalAPY: [baseAPY + rewardsAPY + crvAPY[0], baseAPY + rewardsAPY + crvAPY[1]]
 	};
+}
+
+/* 🔵 - Yearn Finance ******************************************************
+ ** Gauges to check with canCreateVaultPermissionlessly. The picker lists
+ ** only gauges with weight, so the rest are not checked. The list is
+ ** sorted and depends only on which gauges exist, not on their yields, so
+ ** the check does not re-run when base or reward APYs arrive.
+ **************************************************************************/
+export function toEligibilityCandidates(gauges: TCurveGauge[]): TAddress[] {
+	return gauges
+		.filter((gauge): boolean => !isZero(gauge.gauge_controller?.get_gauge_weight))
+		.map((gauge): TAddress => toAddress(gauge.gauge))
+		.sort();
+}
+
+/* 🔵 - Yearn Finance ******************************************************
+ ** Join an eligibility result with the latest gauges, so yields that arrive
+ ** after the check are kept. Nothing is listed until the check is done.
+ **************************************************************************/
+export function filterCreatableGauges<T extends TCurveGauge>(gauges: T[], creatable: TAddress[] | undefined): T[] {
+	if (!creatable) {
+		return [];
+	}
+	const creatableSet = new Set(creatable.map((address): TAddress => toAddress(address)));
+	return gauges.filter((gauge): boolean => creatableSet.has(toAddress(gauge.gauge)));
 }
