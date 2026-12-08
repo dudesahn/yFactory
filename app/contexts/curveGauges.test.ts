@@ -1,0 +1,65 @@
+import {describe, expect, it} from 'vitest';
+
+import {toMainnetPoolGauges} from './curveGauges';
+
+const PYUSD_POOL = '0x625e92624bc2d88619accc1788365a69767f6200';
+const PYUSD_GAUGE = '0xf69fb60b79e463384b40dbfdfb633ab5a863c9a2';
+
+const poolGauge = {
+	isPool: true,
+	name: 'PYUSD+crvUSD (0x625E…6200)',
+	gauge: PYUSD_GAUGE,
+	swap: PYUSD_POOL,
+	swap_token: PYUSD_POOL,
+	gauge_controller: {get_gauge_weight: '16490918064998951002195200'},
+	gaugeCrvApy: [0.5, 1.25],
+	side_chain: false,
+	is_killed: false,
+	factory: true
+};
+
+// LlamaLend gauges have no `factory` flag, isPool false and a lending vault address.
+const lendingGauge = {
+	isPool: false,
+	name: 'Lending: Borrow crvUSD (WETH collateral) (0x5AE2…0FEF)',
+	gauge: '0x1cfabd1937e75e40fa06b650cb0c8cd233d65c20',
+	lendingVaultAddress: '0x5AE28c9197a4a6570216fC7e53E7e0221D7A0FEF',
+	side_chain: false,
+	is_killed: false
+};
+
+// Some LlamaLend gauges do carry `factory`; they must still be excluded.
+const lendingGaugeWithFactory = {...lendingGauge, factory: true, gauge: '0x4d2f44b0369f3c20c3d670d2c26b048985598450'};
+
+describe('toMainnetPoolGauges', (): void => {
+	it('keeps live mainnet pool gauges and strips the address from the name', (): void => {
+		const gauges = toMainnetPoolGauges({data: {pool: poolGauge}});
+
+		expect(gauges).toHaveLength(1);
+		expect(gauges[0].name).toBe('PYUSD+crvUSD ');
+	});
+
+	it('excludes LlamaLend, killed and side-chain gauges', (): void => {
+		const gauges = toMainnetPoolGauges({
+			data: {
+				pool: poolGauge,
+				lending: lendingGauge,
+				lendingWithFactory: lendingGaugeWithFactory,
+				killed: {...poolGauge, gauge: '0x0000000000000000000000000000000000000001', is_killed: true},
+				sideChain: {...poolGauge, gauge: '0x0000000000000000000000000000000000000002', side_chain: true}
+			}
+		});
+
+		expect(gauges.map(gauge => gauge.gauge.toLowerCase())).toEqual([PYUSD_GAUGE]);
+	});
+
+	it('skips a malformed gauge without dropping the others', (): void => {
+		const gauges = toMainnetPoolGauges({data: {broken: {name: 42}, pool: poolGauge}});
+
+		expect(gauges).toHaveLength(1);
+	});
+
+	it('returns nothing for an unexpected response', (): void => {
+		expect(toMainnetPoolGauges(null)).toEqual([]);
+	});
+});

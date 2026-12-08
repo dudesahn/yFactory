@@ -1,11 +1,14 @@
 import {createContext, useContext, useMemo} from 'react';
+import useSWR from 'swr';
 import {useFetch} from '@builtbymom/web3/hooks/useFetch';
 import {coinGeckoPricesSchema} from '@yearn-finance/web-lib/utils/schemas/coinGeckoSchemas';
 
-import {curveAllGaugesSchema} from './schema';
+import {toMainnetPoolGauges} from './curveGauges';
 
 import type {TCoinGeckoPrices} from '@yearn-finance/web-lib/utils/schemas/coinGeckoSchemas';
-import type {TCurveAllGauges, TCurveGauge} from './schema';
+import type {TCurveGauge} from './schema';
+
+const CURVE_ALL_GAUGES_URL = 'https://api.curve.finance/v1/getAllGauges';
 
 export type TCurveContext = {
 	cgPrices: TCoinGeckoPrices;
@@ -18,6 +21,14 @@ const defaultProps: TCurveContext = {
 	gauges: [],
 	isLoadingGauges: false
 };
+
+async function fetchJSON(url: string): Promise<unknown> {
+	const response = await fetch(url);
+	if (!response.ok) {
+		throw new Error(`Curve API request failed (${response.status}): ${url}`);
+	}
+	return response.json();
+}
 
 const CurveContext = createContext<TCurveContext>(defaultProps);
 export const CurveContextApp = ({children}: {children: React.ReactElement}): React.ReactElement => {
@@ -34,27 +45,11 @@ export const CurveContextApp = ({children}: {children: React.ReactElement}): Rea
 	/* 🔵 - Yearn Finance ******************************************************
 	 **	Fetch all the CurveGauges to be able to create some new if required
 	 ***************************************************************************/
-	const {data: gaugesWrapper, isLoading: isLoadingGauges} = useFetch<TCurveAllGauges>({
-		endpoint: 'https://api.curve.finance/v1/getAllGauges',
-		schema: curveAllGaugesSchema
-	});
-
-	const gauges = useMemo((): TCurveGauge[] => {
-		const _gaugesForMainnet: TCurveGauge[] = [];
-		for (const gauge of Object.values(gaugesWrapper?.data || {})) {
-			if (gauge.is_killed) {
-				continue;
-			}
-			if (gauge.side_chain) {
-				continue;
-			}
-
-			const addressPart = /\([^()]*\)/;
-			gauge.name = gauge.name.replace(addressPart, '');
-			_gaugesForMainnet.push(gauge);
-		}
-		return _gaugesForMainnet;
-	}, [gaugesWrapper]);
+	const {data: gauges, isLoading: isLoadingGauges} = useSWR(
+		CURVE_ALL_GAUGES_URL,
+		async (url: string) => toMainnetPoolGauges(await fetchJSON(url)),
+		{revalidateOnFocus: false}
+	);
 
 	/* 🔵 - Yearn Finance ******************************************************
 	 **	Setup and render the Context provider to use in the app.

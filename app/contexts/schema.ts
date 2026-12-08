@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {toAddress} from '@builtbymom/web3/utils';
 
-const curveGaugeSchema = z.object({
+export const curveGaugeSchema = z.object({
 	swap: z.string().optional().transform(toAddress),
 	swap_token: z.string().optional().transform(toAddress),
 	name: z.string(),
@@ -34,7 +34,9 @@ const curveGaugeSchema = z.object({
 			virtual_price: z.string().or(z.number().optional())
 		})
 		.optional(),
-	factory: z.boolean(),
+	factory: z.boolean().optional(),
+	isPool: z.boolean().optional(),
+	lendingVaultAddress: z.string().optional(),
 	side_chain: z.boolean().optional(),
 	is_killed: z.boolean().optional(),
 	hasNoCrv: z.boolean().optional(),
@@ -43,11 +45,4 @@ const curveGaugeSchema = z.object({
 	rewardPerGauge: z.string().array().optional()
 });
 
-export const curveAllGaugesSchema = z.object({
-	success: z.boolean().optional(),
-	data: z.record(z.string(), curveGaugeSchema),
-	generatedTimeMs: z.number().optional()
-});
-
 export type TCurveGauge = z.infer<typeof curveGaugeSchema>;
-export type TCurveAllGauges = z.infer<typeof curveAllGaugesSchema>;
