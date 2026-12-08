@@ -50,7 +50,7 @@ function formatAPY(value: number): string {
 
 function Factory(): ReactElement {
 	const {mutateVaultList} = useYearn();
-	const {provider, isActive} = useWeb3();
+	const {provider, isActive, address} = useWeb3();
 	const {gauges} = useCurve();
 	const [filteredGauges, set_filteredGauges] = useState<TCurveGaugeWithYield[]>([]);
 	const [gaugeDisplayData, set_gaugeDisplayData] = useState<TGaugeDisplayData | undefined>(undefined);
@@ -382,10 +382,13 @@ function Factory(): ReactElement {
 									</Button>
 								</div>
 								<div>
-									<p
-										className={
-											'font-number text-xs'
-										}>{`Est. gas ${formatAmount(Number(estimate), 0, 0)}`}</p>
+									<p className={'font-number text-xs'}>
+										{!isActive
+											? address
+												? 'Switch your wallet to Ethereum to deploy'
+												: 'Connect a wallet to deploy'
+											: `Est. gas ${formatAmount(Number(estimate), 0, 0)}`}
+									</p>
 								</div>
 							</div>
 						</div>
