@@ -274,7 +274,7 @@ function Factory(): ReactElement {
 						</div>
 
 						<div className={'col-span-3 w-full space-y-1'}>
-							<p className={'text-neutral-600'}>{'Est. APY'}</p>
+							<p className={'text-neutral-600'}>{'Pool APY'}</p>
 							<Renderable
 								shouldRender={!isLoadingGaugeDisplay}
 								fallback={loadingFallback()}>
