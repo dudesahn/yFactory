@@ -95,16 +95,19 @@ export const YearnContextApp = ({children}: {children: ReactElement}): ReactElem
 	} = useSWR(KONG_VAULT_LIST_URL, fetchVaultCollections, {revalidateOnFocus: false});
 	const {
 		data: deployedVaults,
-		isLoading: isLoadingDeployedVaults,
+		error: deployedVaultsError,
 		mutate: mutateDeployedVaults
 	} = useSWR('allDeployedVaults', fetchFactoryVaults, {revalidateOnFocus: false});
+	// Wait for the first attempt only. SWR's isLoading goes back to true on each
+	// retry, which would empty the fallback table every time.
+	const isAwaitingDeployedVaults = !deployedVaults && !deployedVaultsError;
 
 	const factoryVaults = useMemo((): TDict<TYDaemonVault> => {
-		if (!collections || isLoadingDeployedVaults) {
+		if (!collections || isAwaitingDeployedVaults) {
 			return {};
 		}
 		return selectFactoryVaults(collections.vaults, deployedVaults);
-	}, [collections, deployedVaults, isLoadingDeployedVaults]);
+	}, [collections, deployedVaults, isAwaitingDeployedVaults]);
 
 	const totalAssetsKey = useMemo((): string[] | null => {
 		const addresses = Object.keys(factoryVaults).sort();
@@ -120,7 +123,7 @@ export const YearnContextApp = ({children}: {children: ReactElement}): ReactElem
 			vaultsMigrations: collections?.vaultsMigrations || defaultProps.vaultsMigrations,
 			vaultsRetired: collections?.vaultsRetired || defaultProps.vaultsRetired,
 			totalAssets: totalAssets || defaultProps.totalAssets,
-			isLoadingVaultList: isLoadingList || isLoadingDeployedVaults,
+			isLoadingVaultList: isLoadingList || isAwaitingDeployedVaults,
 			mutateVaultList: async (): Promise<unknown> =>
 				Promise.all([mutateList(), mutateDeployedVaults(), mutateTotalAssets()])
 		}),
@@ -129,7 +132,7 @@ export const YearnContextApp = ({children}: {children: ReactElement}): ReactElem
 			collections,
 			totalAssets,
 			isLoadingList,
-			isLoadingDeployedVaults,
+			isAwaitingDeployedVaults,
 			mutateList,
 			mutateDeployedVaults,
 			mutateTotalAssets
