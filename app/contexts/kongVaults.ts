@@ -3,8 +3,11 @@ import {z} from 'zod';
 import {toAddress} from '@builtbymom/web3/utils';
 import {isAutomatedVault, yDaemonVaultSchema} from '@yearn-finance/web-lib/utils/schemas/yDaemonVaultsSchemas';
 
+import {throwIfRequestFailed} from './multicall';
+
 import type {TYDaemonVault} from '@yearn-finance/web-lib/utils/schemas/yDaemonVaultsSchemas';
 import type {TAddress, TDict} from '@builtbymom/web3/types';
+import type {TMulticallResult} from './multicall';
 
 const optionalNumber = z.number().nullish().catch(undefined);
 const optionalString = z.string().nullish().catch(undefined);
@@ -205,14 +208,14 @@ export function selectFactoryVaults(
 	return selected;
 }
 
-type TTotalAssetsResult = {status: 'success'; result: bigint} | {status: 'failure'};
-
 /* 🔵 - Yearn Finance ******************************************************
  ** Keep only the totalAssets reads that succeeded, keyed by checksummed
  ** address. A vault missing from the result has no known amount, which is
- ** different from a successful read of zero.
+ ** different from a successful read of zero. A vault whose read reverted
+ ** is left out; if a request failed, throw so the read is retried.
  **************************************************************************/
-export function collectTotalAssets(addresses: string[], results: TTotalAssetsResult[]): TDict<bigint> {
+export function collectTotalAssets(addresses: string[], results: readonly TMulticallResult<bigint>[]): TDict<bigint> {
+	throwIfRequestFailed(results);
 	const totalAssets: TDict<bigint> = {};
 	results.forEach((result, index): void => {
 		if (result.status === 'success' && addresses[index]) {

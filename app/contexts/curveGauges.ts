@@ -1,9 +1,11 @@
 import {z} from 'zod';
 import {isZero, toAddress} from '@builtbymom/web3/utils';
 
+import {throwIfRequestFailed} from './multicall';
 import {curveGaugeSchema} from './schema';
 
 import type {TAddress, TDict} from '@builtbymom/web3/types';
+import type {TMulticallResult} from './multicall';
 import type {TCurveGauge} from './schema';
 
 /* 🔵 - Yearn Finance ******************************************************
@@ -135,6 +137,21 @@ export function toEligibilityCandidates(gauges: TCurveGauge[]): TAddress[] {
 		.filter((gauge): boolean => !isZero(gauge.gauge_controller?.get_gauge_weight))
 		.map((gauge): TAddress => toAddress(gauge.gauge))
 		.sort();
+}
+
+/* 🔵 - Yearn Finance ******************************************************
+ ** The gauges whose canCreateVaultPermissionlessly read returned true. A
+ ** read that reverted counts as false. If a request failed, throw so the
+ ** check is retried, rather than silently dropping the gauges it covered.
+ **************************************************************************/
+export function toCreatableGauges(gaugeAddresses: string[], results: readonly TMulticallResult<boolean>[]): TAddress[] {
+	throwIfRequestFailed(results);
+	return gaugeAddresses
+		.filter((_gaugeAddress, index): boolean => {
+			const result = results[index];
+			return result?.status === 'success' && result.result;
+		})
+		.map((gaugeAddress): TAddress => toAddress(gaugeAddress));
 }
 
 /* 🔵 - Yearn Finance ******************************************************

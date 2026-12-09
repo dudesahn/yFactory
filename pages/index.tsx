@@ -2,7 +2,7 @@ import {useCallback, useMemo, useState} from 'react';
 import {VAULT_FACTORY_ABI} from 'app/abi/vaultFactory.abi';
 import {createNewVaultsAndStrategies, gasOfCreateNewVaultsAndStrategies} from 'app/actions';
 import {VaultListFactory} from 'app/components/VaultListFactory';
-import {filterCreatableGauges, toEligibilityCandidates} from 'app/contexts/curveGauges';
+import {filterCreatableGauges, toCreatableGauges, toEligibilityCandidates} from 'app/contexts/curveGauges';
 import {useCurve} from 'app/contexts/useCurve';
 import {useYearn} from 'app/contexts/useYearn';
 import {Dropdown} from 'app/GaugeDropdown';
@@ -11,7 +11,7 @@ import useSWR from 'swr';
 import {useWeb3} from '@builtbymom/web3/contexts/useWeb3';
 import {useAsyncTrigger} from '@builtbymom/web3/hooks/useAsyncTrigger';
 import {formatAmount, formatPercent, isZeroAddress, toAddress} from '@builtbymom/web3/utils';
-import {decodeAsBoolean, decodeAsString} from '@builtbymom/web3/utils/decoder';
+import {decodeAsString} from '@builtbymom/web3/utils/decoder';
 import {defaultTxStatus} from '@builtbymom/web3/utils/wagmi/transaction';
 import {getNetwork} from '@builtbymom/web3/utils/wagmi/utils';
 import {erc20ABI, multicall} from '@wagmi/core';
@@ -63,9 +63,7 @@ async function fetchCreatableGauges([, ...gaugeAddresses]: string[]): Promise<TA
 		})),
 		chainId: YFACTORY_SUPPORTED_NETWORK
 	});
-	return gaugeAddresses
-		.filter((_gaugeAddress, index): boolean => decodeAsBoolean(results[index]))
-		.map((gaugeAddress): TAddress => toAddress(gaugeAddress));
+	return toCreatableGauges(gaugeAddresses, results);
 }
 
 function Factory(): ReactElement {

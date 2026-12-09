@@ -148,7 +148,7 @@ describe('selectFactoryVaults', (): void => {
 });
 
 describe('collectTotalAssets', (): void => {
-	it('keeps successful reads, including zero, and leaves failed reads out', (): void => {
+	it('keeps successful reads, including zero, and leaves reverted reads out', (): void => {
 		const addresses = [
 			'0x1fc80cfcf5b345b904a0fb36d4222196ed9eb8a5',
 			'0x0000000000000000000000000000000000000021',
