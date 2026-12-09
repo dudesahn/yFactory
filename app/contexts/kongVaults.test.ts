@@ -140,12 +140,6 @@ describe('selectFactoryVaults', (): void => {
 			'0x1Fc80CfCF5B345b904A0fB36d4222196Ed9eB8a5'
 		]);
 	});
-
-	it('falls back to Curve automated labels when the factory list is unavailable', (): void => {
-		expect(Object.keys(selectFactoryVaults(vaults, undefined))).toEqual([
-			'0x0000000000000000000000000000000000000013'
-		]);
-	});
 });
 
 describe('collectTotalAssets', (): void => {

@@ -93,21 +93,17 @@ export const YearnContextApp = ({children}: {children: ReactElement}): ReactElem
 		isLoading: isLoadingList,
 		mutate: mutateList
 	} = useSWR(KONG_VAULT_LIST_URL, fetchVaultCollections, {revalidateOnFocus: false});
-	const {
-		data: deployedVaults,
-		error: deployedVaultsError,
-		mutate: mutateDeployedVaults
-	} = useSWR('allDeployedVaults', fetchFactoryVaults, {revalidateOnFocus: false});
-	// Wait for the first attempt only. SWR's isLoading goes back to true on each
-	// retry, which would empty the fallback table every time.
-	const isAwaitingDeployedVaults = !deployedVaults && !deployedVaultsError;
+	// The table waits for the factory's own list. SWR retries it while the RPC is down.
+	const {data: deployedVaults, mutate: mutateDeployedVaults} = useSWR('allDeployedVaults', fetchFactoryVaults, {
+		revalidateOnFocus: false
+	});
 
 	const factoryVaults = useMemo((): TDict<TYDaemonVault> => {
-		if (!collections || isAwaitingDeployedVaults) {
+		if (!collections || !deployedVaults) {
 			return {};
 		}
 		return selectFactoryVaults(collections.vaults, deployedVaults);
-	}, [collections, deployedVaults, isAwaitingDeployedVaults]);
+	}, [collections, deployedVaults]);
 
 	const totalAssetsKey = useMemo((): string[] | null => {
 		const addresses = Object.keys(factoryVaults).sort();
@@ -123,7 +119,7 @@ export const YearnContextApp = ({children}: {children: ReactElement}): ReactElem
 			vaultsMigrations: collections?.vaultsMigrations || defaultProps.vaultsMigrations,
 			vaultsRetired: collections?.vaultsRetired || defaultProps.vaultsRetired,
 			totalAssets: totalAssets || defaultProps.totalAssets,
-			isLoadingVaultList: isLoadingList || isAwaitingDeployedVaults,
+			isLoadingVaultList: isLoadingList || !deployedVaults,
 			mutateVaultList: async (): Promise<unknown> =>
 				Promise.all([mutateList(), mutateDeployedVaults(), mutateTotalAssets()])
 		}),
@@ -132,7 +128,7 @@ export const YearnContextApp = ({children}: {children: ReactElement}): ReactElem
 			collections,
 			totalAssets,
 			isLoadingList,
-			isAwaitingDeployedVaults,
+			deployedVaults,
 			mutateList,
 			mutateDeployedVaults,
 			mutateTotalAssets
