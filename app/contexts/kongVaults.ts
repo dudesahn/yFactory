@@ -55,7 +55,6 @@ const kongVaultSchema = z.object({
 	isBoosted: optionalBoolean,
 	isHighlighted: optionalBoolean,
 	riskLevel: optionalNumber,
-	migration: z.unknown().optional(),
 	staking: z
 		.object({
 			address: optionalString,
@@ -66,12 +65,6 @@ const kongVaultSchema = z.object({
 });
 
 type TKongVault = z.infer<typeof kongVaultSchema>;
-
-export type TVaultCollections = {
-	vaults: TDict<TYDaemonVault>;
-	vaultsMigrations: TDict<TYDaemonVault>;
-	vaultsRetired: TDict<TYDaemonVault>;
-};
 
 /* 🔵 - Yearn Finance ******************************************************
  ** Map a Kong list row into the TYDaemonVault shape the list components
@@ -137,7 +130,8 @@ function toYDaemonVault(row: TKongVault): TYDaemonVault | undefined {
 			source: '',
 			rewards: []
 		},
-		migration: {available: Boolean(row.migration), address: zeroAddress, contract: zeroAddress},
+		// Required by the schema. Kong only flags migrations on retired vaults, which are not listed.
+		migration: {available: false, address: zeroAddress, contract: zeroAddress},
 		info: {
 			riskLevel: row.riskLevel ?? -1,
 			isRetired: Boolean(row.isRetired),
@@ -149,40 +143,30 @@ function toYDaemonVault(row: TKongVault): TYDaemonVault | undefined {
 }
 
 /* 🔵 - Yearn Finance ******************************************************
- ** Split Kong's vault list the way yDaemon's endpoints did: the main list
- ** drops retired and hidden vaults. It is ordered by TVL, which keeps tiny
- ** vaults with outlier APRs from floating to the top. Rows
- ** that do not fit the expected shape are skipped one by one, so a single
- ** odd row cannot empty the whole list.
+ ** Kong's vault list without retired and hidden vaults, as yDaemon's list
+ ** endpoint returned it. It is ordered by TVL, which keeps tiny vaults with
+ ** outlier APRs from floating to the top. Rows that do not fit the expected
+ ** shape are skipped one by one, so a single odd row cannot empty the list.
  **************************************************************************/
-export function toVaultCollections(rows: unknown[]): TVaultCollections {
-	const mapped: {row: TKongVault; vault: TYDaemonVault}[] = [];
+export function toListedVaults(rows: unknown[]): TDict<TYDaemonVault> {
+	const listed: TYDaemonVault[] = [];
 	for (const rawRow of rows) {
 		const parsedRow = kongVaultSchema.safeParse(rawRow);
-		if (!parsedRow.success) {
+		if (!parsedRow.success || parsedRow.data.isRetired || parsedRow.data.isHidden) {
 			continue;
 		}
 		const vault = toYDaemonVault(parsedRow.data);
 		if (vault) {
-			mapped.push({row: parsedRow.data, vault});
+			listed.push(vault);
 		}
 	}
-	mapped.sort((a, b): number => b.vault.tvl.tvl - a.vault.tvl.tvl);
+	listed.sort((a, b): number => b.tvl.tvl - a.tvl.tvl);
 
-	const collections: TVaultCollections = {vaults: {}, vaultsMigrations: {}, vaultsRetired: {}};
-	for (const {row, vault} of mapped) {
-		if (row.isRetired) {
-			collections.vaultsRetired[vault.address] = vault;
-			continue;
-		}
-		if (vault.migration.available) {
-			collections.vaultsMigrations[vault.address] = vault;
-		}
-		if (!row.isHidden) {
-			collections.vaults[vault.address] = vault;
-		}
+	const vaults: TDict<TYDaemonVault> = {};
+	for (const vault of listed) {
+		vaults[vault.address] = vault;
 	}
-	return collections;
+	return vaults;
 }
 
 /* 🔵 - Yearn Finance ******************************************************

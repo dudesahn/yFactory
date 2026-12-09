@@ -4,7 +4,7 @@ import useWallet from '@builtbymom/web3/contexts/useWallet';
 import {useDeepCompareMemo} from '@react-hookz/web';
 
 import type {TYDaemonVault} from '@yearn-finance/web-lib/utils/schemas/yDaemonVaultsSchemas';
-import type {TAddress, TDict} from '@builtbymom/web3/types';
+import type {TDict} from '@builtbymom/web3/types';
 
 export function useFilteredVaults(
 	vaultMap: TDict<TYDaemonVault>,
@@ -22,10 +22,8 @@ export function useVaultFilter(
 	v3?: boolean
 ): {
 	activeVaults: TYDaemonVault[];
-	retiredVaults: TYDaemonVault[];
-	migratableVaults: TYDaemonVault[];
 } {
-	const {vaults, vaultsMigrations, vaultsRetired} = useYearn();
+	const {vaults} = useYearn();
 	const {getToken} = useWallet();
 
 	// `vaults` from useYearn holds only this factory's vaults, so no label check is needed here.
@@ -45,19 +43,6 @@ export function useVaultFilter(
 			return vaultHoldings.balance.raw > 0n;
 		},
 		[getToken, chains]
-	);
-
-	const filterMigrationCallback = useCallback(
-		(address: TAddress, chainID: number): boolean => {
-			const holding = getToken({address, chainID});
-			const hasValidPrice = holding.price.raw > 0n;
-			const hasValidBalance = holding.balance.raw > 0n;
-			if (hasValidBalance && (hasValidPrice ? (holding?.value || 0) >= 0.01 : true)) {
-				return true;
-			}
-			return false;
-		},
-		[getToken]
 	);
 
 	// V3 Filtered Vaults
@@ -81,12 +66,6 @@ export function useVaultFilter(
 	const holdingsFactoryVaults = useFilteredVaults(vaults, filterHoldingsCallback);
 	const holdingsVaults = useFilteredVaults(vaults, filterHoldingsCallback);
 	const curveFactoryVaults = useFilteredVaults(vaults, (): boolean => true);
-	const migratableVaults = useFilteredVaults(vaultsMigrations, ({address, chainID}): boolean =>
-		filterMigrationCallback(address, chainID)
-	);
-	const retiredVaults = useFilteredVaults(vaultsRetired, ({address, chainID}): boolean =>
-		filterMigrationCallback(address, chainID)
-	);
 
 	/* 🔵 - Yearn Finance **************************************************************************
 	 **	First, we need to determine in which category we are. The activeVaults function will
@@ -167,5 +146,5 @@ export function useVaultFilter(
 		holdingsFactoryVaults
 	]);
 
-	return {activeVaults, migratableVaults, retiredVaults};
+	return {activeVaults};
 }

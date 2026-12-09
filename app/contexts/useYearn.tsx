@@ -6,12 +6,11 @@ import {toAddress} from '@builtbymom/web3/utils';
 import {multicall, readContract} from '@wagmi/core';
 import {VAULT_FACTORY_ADDRESS} from '@yearn-finance/web-lib/utils/constants';
 
-import {collectTotalAssets, selectFactoryVaults, toVaultCollections} from './kongVaults';
+import {collectTotalAssets, selectFactoryVaults, toListedVaults} from './kongVaults';
 
 import type {ReactElement} from 'react';
 import type {TYDaemonVault} from '@yearn-finance/web-lib/utils/schemas/yDaemonVaultsSchemas';
 import type {TAddress, TDict} from '@builtbymom/web3/types';
-import type {TVaultCollections} from './kongVaults';
 
 /* 🔵 - Yearn Finance ******************************************************
  ** yDaemon is retired, so the vault list comes from Kong's REST list. The
@@ -30,7 +29,8 @@ const TOTAL_ASSETS_ABI = [
 	}
 ] as const;
 
-export type TYearnContext = TVaultCollections & {
+export type TYearnContext = {
+	vaults: TDict<TYDaemonVault>;
 	// Raw totalAssets by checksummed vault address. A vault is absent until its read succeeds.
 	totalAssets: TDict<bigint>;
 	isLoadingVaultList: boolean;
@@ -39,14 +39,12 @@ export type TYearnContext = TVaultCollections & {
 
 const defaultProps: TYearnContext = {
 	vaults: {},
-	vaultsMigrations: {},
-	vaultsRetired: {},
 	totalAssets: {},
 	isLoadingVaultList: false,
 	mutateVaultList: async (): Promise<void> => undefined
 };
 
-async function fetchVaultCollections(url: string): Promise<TVaultCollections> {
+async function fetchListedVaults(url: string): Promise<TDict<TYDaemonVault>> {
 	const response = await fetch(url);
 	if (!response.ok) {
 		throw new Error(`Kong vault list request failed (${response.status})`);
@@ -55,7 +53,7 @@ async function fetchVaultCollections(url: string): Promise<TVaultCollections> {
 	if (!Array.isArray(rows)) {
 		throw new Error('Kong vault list response is not an array');
 	}
-	return toVaultCollections(rows);
+	return toListedVaults(rows);
 }
 
 async function fetchFactoryVaults(): Promise<TAddress[]> {
@@ -89,21 +87,21 @@ async function fetchTotalAssets([, ...addresses]: string[]): Promise<TDict<bigin
 const YearnContext = createContext<TYearnContext>(defaultProps);
 export const YearnContextApp = ({children}: {children: ReactElement}): ReactElement => {
 	const {
-		data: collections,
+		data: listedVaults,
 		isLoading: isLoadingList,
 		mutate: mutateList
-	} = useSWR(KONG_VAULT_LIST_URL, fetchVaultCollections, {revalidateOnFocus: false});
+	} = useSWR(KONG_VAULT_LIST_URL, fetchListedVaults, {revalidateOnFocus: false});
 	// The table waits for the factory's own list. SWR retries it while the RPC is down.
 	const {data: deployedVaults, mutate: mutateDeployedVaults} = useSWR('allDeployedVaults', fetchFactoryVaults, {
 		revalidateOnFocus: false
 	});
 
 	const factoryVaults = useMemo((): TDict<TYDaemonVault> => {
-		if (!collections || !deployedVaults) {
+		if (!listedVaults || !deployedVaults) {
 			return {};
 		}
-		return selectFactoryVaults(collections.vaults, deployedVaults);
-	}, [collections, deployedVaults]);
+		return selectFactoryVaults(listedVaults, deployedVaults);
+	}, [listedVaults, deployedVaults]);
 
 	const totalAssetsKey = useMemo((): string[] | null => {
 		const addresses = Object.keys(factoryVaults).sort();
@@ -116,23 +114,12 @@ export const YearnContextApp = ({children}: {children: ReactElement}): ReactElem
 	const contextValue = useMemo(
 		(): TYearnContext => ({
 			vaults: factoryVaults,
-			vaultsMigrations: collections?.vaultsMigrations || defaultProps.vaultsMigrations,
-			vaultsRetired: collections?.vaultsRetired || defaultProps.vaultsRetired,
 			totalAssets: totalAssets || defaultProps.totalAssets,
 			isLoadingVaultList: isLoadingList || !deployedVaults,
 			mutateVaultList: async (): Promise<unknown> =>
 				Promise.all([mutateList(), mutateDeployedVaults(), mutateTotalAssets()])
 		}),
-		[
-			factoryVaults,
-			collections,
-			totalAssets,
-			isLoadingList,
-			deployedVaults,
-			mutateList,
-			mutateDeployedVaults,
-			mutateTotalAssets
-		]
+		[factoryVaults, totalAssets, isLoadingList, deployedVaults, mutateList, mutateDeployedVaults, mutateTotalAssets]
 	);
 
 	return <YearnContext.Provider value={contextValue}>{children}</YearnContext.Provider>;
