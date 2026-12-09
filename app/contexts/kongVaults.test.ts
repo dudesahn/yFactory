@@ -31,6 +31,7 @@ function kongRow(overrides: {[key: string]: unknown} = {}): {[key: string]: unkn
 					poolAPY: 0.0124,
 					boostedAPR: 0.019,
 					rewardsAPR: null,
+					rewardsAPY: 0.0052,
 					keepVelo: null
 				}
 			}
@@ -63,7 +64,7 @@ describe('toVaultCollections', (): void => {
 		expect(vault.tvl.totalAssets).toBe(0n);
 		expect(vault.apr.fees.performance).toBe(0.1);
 		expect(vault.apr.forwardAPR).toMatchObject({type: 'crv', netAPR: 0.0297});
-		expect(vault.apr.forwardAPR.composite).toMatchObject({boost: 1.73, rewardsAPR: 0});
+		expect(vault.apr.forwardAPR.composite).toMatchObject({boost: 1.73, rewardsAPR: 0.0052});
 		expect(vault.apr.extra.stakingRewardsAPR).toBe(0);
 		expect(vault.staking.available).toBe(false);
 	});

@@ -122,7 +122,8 @@ function toYDaemonVault(row: TKongVault): TYDaemonVault | undefined {
 							boostedAPR: components.boostedAPR ?? 0,
 							baseAPR: components.baseAPR ?? 0,
 							cvxAPR: components.cvxAPR ?? 0,
-							rewardsAPR: components.rewardsAPR ?? 0,
+							// Kong leaves rewardsAPR null and reports the figure as rewardsAPY.
+							rewardsAPR: components.rewardsAPR ?? components.rewardsAPY ?? 0,
 							keepCRV: components.keepCRV ?? 0
 						}
 					}
